@@ -18,6 +18,8 @@ private constructor(
     val profile: ByteArray,
     val plist: PlistDict,
     val provisioningProfile: ProvisioningProfile,
+    val embedded: Map<String, ProfileInput>,
+    val commonCertificates: Set<String>,
 ) {
     companion object {
         private fun invalidP12() =
@@ -119,11 +121,24 @@ private constructor(
                     .mapNotNull { store.getCertificate(it) as? X509Certificate }
                     .map { digest(it.encoded, "SHA-1").uppercase() }
                     .toSet()
+            val host = validateProfile(plist, config, now, identities)
+            val embedded = readEmbeddedProfiles(config, commands, env, temp, identities)
+            var common = host.certificates.intersect(identities)
+            for (target in config.ios.embeddedTargets) {
+                common = common.intersect(embedded.getValue(target.bundleId).decoded.certificates)
+                if (common.isEmpty())
+                    throw embeddedProfileProblem(
+                        target,
+                        "No distribution identity shared with the other configured profiles.",
+                    )
+            }
             return SigningInputs(
                 p12,
                 profile,
                 plist,
-                validateProfile(plist, config, now, identities),
+                host,
+                embedded,
+                if (embedded.isEmpty()) host.certificates else common,
             )
         }
     }

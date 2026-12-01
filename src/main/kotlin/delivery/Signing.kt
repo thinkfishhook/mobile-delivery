@@ -18,7 +18,13 @@ fun writeArchiveEvidence(output: Path, build: Build) {
     output.resolve("artifact.json").writeText(json.encodeToString(build) + "\n")
 }
 
-data class SigningIdentity(val profile: String, val certificate: String)
+data class SigningIdentity(
+    val profile: String,
+    val certificate: String,
+    val embeddedProfiles: Map<String, String> = emptyMap(),
+) {
+    fun profiles(config: DeliveryConfig) = embeddedProfiles + (config.bundleId to profile)
+}
 
 internal data class ArchiveFiles(val ipa: ArtifactFile, val symbols: ArtifactFile?)
 
@@ -29,14 +35,17 @@ fun validateProfile(
     config: DeliveryConfig,
     now: Instant = Instant.now(),
     identityCertificates: Set<String>? = null,
+    target: ProvisionedTarget = ProvisionedTarget(config.ios.target, config.bundleId),
 ): ProvisioningProfile {
     fun problem(description: String): Nothing =
-        throw CredentialProblem(
-            "IOS_PROFILE_BASE64",
-            "IOS_PROFILE_BASE64: $description",
-            "Renew it in Apple Developer → Profiles, then run:\n" +
-                "base64 < App.mobileprovision | tr -d '\\n' | gh secret set IOS_PROFILE_BASE64 --env ios-delivery",
-        )
+        if (target.bundleId != config.bundleId) throw embeddedProfileProblem(target, description)
+        else
+            throw CredentialProblem(
+                "IOS_PROFILE_BASE64",
+                "IOS_PROFILE_BASE64: $description",
+                "Renew it in Apple Developer → Profiles, then run:\n" +
+                    "base64 < App.mobileprovision | tr -d '\\n' | gh secret set IOS_PROFILE_BASE64 --env ios-delivery",
+            )
     fun safe(value: String) = value.replace(Regex("[\\p{Cntrl}]"), " ").replace("\"", "'")
     val expiry = (profile.values.getValue("ExpirationDate") as PlistDate).value
     if (expiry <= now)
@@ -49,7 +58,7 @@ fun validateProfile(
         problem("team: expected ${config.teamId}; actual ${safe(teams.joinToString())}.")
     }
     val application = entitlements.string("application-identifier")
-    val expected = "${config.teamId}.${config.bundleId}"
+    val expected = "${config.teamId}.${target.bundleId}"
     if (application != expected) {
         problem("application identifier: expected $expected; actual ${safe(application)}.")
     }
@@ -109,7 +118,7 @@ class Signing(
         diagnostic: Boolean,
         action: (SigningIdentity) -> T,
     ): T {
-        val identity = temp.resolve("identity.p12").apply { writeBytes(inputs.p12) }
+        val identityFile = temp.resolve("identity.p12").apply { writeBytes(inputs.p12) }
         val decoded = inputs.provisioningProfile
         val keychain = temp.resolve("signing.keychain-db").toString()
         val password = UUID.randomUUID().toString() + UUID.randomUUID()
@@ -118,21 +127,13 @@ class Signing(
                 .findAll(run("security", "list-keychains", "-d", "user"))
                 .map { it.groupValues[1] }
                 .toList()
-        val installed =
-            Path.of(
-                env.getValue("HOME"),
-                "Library/MobileDevice/Provisioning Profiles",
-                "${decoded.uuid}.mobileprovision",
-            )
-        installed.parent.createDirectories()
-        val previous = if (installed.exists()) installed.readBytes() else null
         try {
             security("create-keychain", "-p", password, keychain)
             run("security", "set-keychain-settings", "-lut", "21600", keychain)
             security("unlock-keychain", "-p", password, keychain)
             security(
                 "import",
-                identity.toString(),
+                identityFile.toString(),
                 "-k",
                 keychain,
                 "-P",
@@ -153,11 +154,11 @@ class Signing(
             )
             val identities = run("security", "find-identity", "-v", "-p", "codesigning", keychain)
             val valid = distributionIdentities(identities)
-            val matches = valid.intersect(decoded.certificates)
+            val matches = valid.intersect(inputs.commonCertificates)
             if (diagnostic || matches.size != 1) {
                 val report =
                     signingDiagnostic(
-                        decoded.certificates,
+                        inputs.commonCertificates,
                         valid,
                         run("security", "find-certificate", "-a", "-Z", keychain),
                         run("security", "find-identity", "-p", "codesigning", keychain),
@@ -170,12 +171,18 @@ class Signing(
                     "IOS_DISTRIBUTION_P12_BASE64",
                     "IOS_DISTRIBUTION_P12_PASSWORD",
                     "IOS_PROFILE_BASE64",
-                ),
+                ) + (if (inputs.embedded.isEmpty()) emptySet() else setOf(EMBEDDED_PROFILES)),
                 config,
                 commands,
                 env,
             )
-            if (diagnostic) return action(SigningIdentity(decoded.uuid, matches.single()))
+            val identity =
+                SigningIdentity(
+                    decoded.uuid,
+                    matches.single(),
+                    inputs.embedded.mapValues { it.value.decoded.uuid },
+                )
+            if (diagnostic) return action(identity)
             security(
                 "set-key-partition-list",
                 "-S",
@@ -185,10 +192,11 @@ class Signing(
                 password,
                 keychain,
             )
-            installed.writeBytes(inputs.profile)
-            return action(SigningIdentity(decoded.uuid, matches.single()))
+            val profiles = listOf(ProfileInput(inputs.profile, decoded)) + inputs.embedded.values
+            return withInstalledProfiles(Path.of(env.getValue("HOME")), profiles) {
+                action(identity)
+            }
         } finally {
-            if (previous == null) installed.deleteIfExists() else installed.writeBytes(previous)
             try {
                 run("security", "list-keychains", "-d", "user", "-s", *search.toTypedArray())
             } finally {
@@ -281,6 +289,11 @@ class Signing(
                 throw error
             }
         }
+        if (config.ios.embeddedTargets.isNotEmpty()) {
+            val app =
+                archive.resolve("Products/Applications").listDirectoryEntries("*.app").single()
+            verifyProvisionedProducts(app, build, identity)
+        }
         val options = output.resolve("ExportOptions.plist")
         options.writeText(
             buildJsonObject {
@@ -290,7 +303,9 @@ class Signing(
                 put("teamID", config.teamId)
                 put("manageAppVersionAndBuildNumber", false)
                 put("signingCertificate", identity.certificate)
-                putJsonObject("provisioningProfiles") { put(config.bundleId, identity.profile) }
+                putJsonObject("provisioningProfiles") {
+                    identity.profiles(config).forEach { (bundle, uuid) -> put(bundle, uuid) }
+                }
             }
                 .toString()
         )
@@ -311,7 +326,7 @@ class Signing(
             env = environment,
         )
         try {
-            verifyIpa(ipa, build)
+            verifyIpa(ipa, build, identity)
         } catch (error: IllegalArgumentException) {
             throw ArtifactError(error.displayMessage() ?: "Artifact validation failed")
         }
@@ -346,7 +361,7 @@ class Signing(
         )
     }
 
-    fun verifyIpa(ipa: Path, build: Build) {
+    fun verifyIpa(ipa: Path, build: Build, identity: SigningIdentity? = null) {
         val temp = createTempDirectory("ipa-verification-")
         try {
             ZipFile(ipa.toFile()).use { zip ->
@@ -394,18 +409,91 @@ class Signing(
             run("ditto", "-x", "-k", ipa.toString(), temp.toString())
             val app = temp.resolve("Payload").listDirectoryEntries("*.app").single()
             run("codesign", "--verify", "--deep", "--strict", app.toString())
-            val entitlements =
-                parsePlist(run("codesign", "-d", "--entitlements", ":-", app.toString()))
-            require(
-                entitlements.string("application-identifier") ==
-                    "${config.teamId}.${config.bundleId}" &&
-                    entitlements.string("com.apple.developer.team-identifier") == config.teamId &&
-                    !entitlements.bool("get-task-allow")
-            ) {
-                "Exported signing entitlements do not match release policy"
-            }
+            verifyProvisionedProducts(app, build, identity)
             build.ipaSha256 = digest(ipa.readBytes())
             build.ipaBytes = ipa.fileSize()
+        } finally {
+            temp.toFile().deleteRecursively()
+        }
+    }
+
+    private fun verifyEntitlements(bundle: Path, bundleId: String) {
+        val entitlements =
+            parsePlist(run("codesign", "-d", "--entitlements", ":-", bundle.toString()))
+        require(
+            entitlements.string("application-identifier") == "${config.teamId}.$bundleId" &&
+                entitlements.string("com.apple.developer.team-identifier") == config.teamId &&
+                !entitlements.bool("get-task-allow")
+        ) {
+            "Exported signing entitlements do not match release policy for $bundleId"
+        }
+    }
+
+    private fun verifyProvisionedProducts(app: Path, build: Build, identity: SigningIdentity?) {
+        val plugins = app.resolve("PlugIns")
+        val extensions =
+            if (plugins.isDirectory()) plugins.listDirectoryEntries("*.appex") else emptyList()
+        val declared = config.ios.embeddedTargets
+        if (extensions.isEmpty() && declared.isEmpty())
+            return verifyEntitlements(app, config.bundleId)
+        require(extensions.size == declared.size) {
+            "Expected ${declared.size} embedded extensions in ${app.name}, found ${extensions.size}"
+        }
+        val pending = config.provisioningTargets.associateBy { it.bundleId }.toMutableMap()
+        val temp = createTempDirectory("signer-verification-")
+        try {
+            var expectedSigner = identity?.certificate
+            for ((index, bundle) in (listOf(app) + extensions).withIndex()) {
+                val info =
+                    parsePlist(
+                        run(
+                            "plutil",
+                            "-convert",
+                            "xml1",
+                            "-o",
+                            "-",
+                            bundle.resolve("Info.plist").toString(),
+                        )
+                    )
+                val id = info.string("CFBundleIdentifier")
+                val target =
+                    requireNotNull(pending.remove(id)) {
+                        "Unexpected or duplicate provisioned bundle $id"
+                    }
+                require(
+                    (index == 0) == (id == config.bundleId) &&
+                        info.string("CFBundleShortVersionString") == build.version.value &&
+                        info.string("CFBundleVersion") == build.number.value
+                ) {
+                    "Unexpected bundle identity or version/build for ${target.target} ($id)"
+                }
+                run("codesign", "--verify", "--strict", bundle.toString())
+                verifyEntitlements(bundle, id)
+                val prefix = temp.resolve("cert-$index-")
+                run(
+                    "codesign",
+                    "-d",
+                    "--extract-certificates=$prefix",
+                    bundle.toString(),
+                )
+                val signer = digest(Path.of("${prefix}0").readBytes(), "SHA-1").uppercase()
+                if (expectedSigner == null) expectedSigner = signer
+                require(signer == expectedSigner) { "Unexpected signing certificate for $id" }
+                val profile = bundle.resolve("embedded.mobileprovision")
+                require(profile.isRegularFile()) { "Missing embedded provisioning profile for $id" }
+                val decoded =
+                    validateProfile(
+                        parsePlist(run("security", "cms", "-D", "-i", profile.toString())),
+                        config,
+                        identityCertificates = setOf(signer),
+                        target = target,
+                    )
+                require(
+                    identity == null || decoded.uuid == identity.profiles(config).getValue(id)
+                ) {
+                    "Unexpected embedded provisioning profile for $id"
+                }
+            }
         } finally {
             temp.toFile().deleteRecursively()
         }

@@ -29,6 +29,9 @@ inputs:
     description: Base64 distribution certificate P12, required for verify-signing only.
   distribution-p12-password:
     description: Distribution certificate P12 password, required for verify-signing only.
+  embedded-profiles:
+    description: JSON object mapping declared extension bundle IDs to base64 App Store profiles.
+    required: false
   provisioning-profile:
     description: Base64 App Store provisioning profile, required for verify-signing only.
   github-token:
@@ -151,6 +154,7 @@ runs:
       env:
         IOS_DISTRIBUTION_P12_BASE64: ${{ inputs.distribution-p12 }}
         IOS_DISTRIBUTION_P12_PASSWORD: ${{ inputs.distribution-p12-password }}
+        IOS_EMBEDDED_PROFILES_BASE64: ${{ inputs.embedded-profiles }}
         IOS_PROFILE_BASE64: ${{ inputs.provisioning-profile }}
         GH_TOKEN: ${{ inputs.github-token }}
       run: mobile-delivery verifySigning

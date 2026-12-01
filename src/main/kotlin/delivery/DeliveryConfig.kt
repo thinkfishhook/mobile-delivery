@@ -32,6 +32,9 @@ data class Toolchain(
 }
 
 @Serializable
+data class ProvisionedTarget(val target: String, @SerialName("bundle_id") val bundleId: String)
+
+@Serializable
 data class XcodeApp(
     // The .xcodeproj holding the app target; its signing is overlaid for the archive.
     val project: String,
@@ -42,6 +45,7 @@ data class XcodeApp(
     val target: String,
     // File name for the archive and IPA.
     val name: String,
+    @SerialName("embedded_targets") val embeddedTargets: List<ProvisionedTarget> = emptyList(),
 )
 
 @Serializable
@@ -92,7 +96,25 @@ data class DeliveryConfig(
     val buildNumbering: BuildNumbering = BuildNumbering.RESERVATION_SEQUENCE,
     @Transient val toolchain: Toolchain = Toolchain.bundled,
 ) {
+    val provisioningTargets
+        get() = listOf(ProvisionedTarget(ios.target, bundleId)) + ios.embeddedTargets
+
     init {
+        require(provisioningTargets.distinctBy { it.target }.size == provisioningTargets.size) {
+            "Duplicate provisioning target name"
+        }
+        require(provisioningTargets.distinctBy { it.bundleId }.size == provisioningTargets.size) {
+            "Duplicate provisioning bundle ID"
+        }
+        ios.embeddedTargets.forEach {
+            require(
+                it.target.isNotBlank() &&
+                    it.target.none(Char::isISOControl) &&
+                    Regex("[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+").matches(it.bundleId)
+            ) {
+                "Invalid embedded target name or bundle ID"
+            }
+        }
         requireBuildEnvironmentNames(buildEnvironment)
         require(verification.commands.isNotEmpty() && verification.commands.none { it.isEmpty() }) {
             "verification.commands needs at least one non-empty command"

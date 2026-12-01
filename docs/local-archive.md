@@ -86,3 +86,12 @@ Any failure exits nonzero and leaves no success record. Partial files and availa
 remain for diagnosis; use a different output directory for an explicitly chosen retry.
 There are no automatic retries. Successful fixture tests of this command prove its control
 flow and failure boundaries; they do not substitute for an actual signed app archive.
+
+## Apps with embedded extensions
+
+For each declared extension, add one `--extension-profile BUNDLE_ID=PATH` pair to the
+invocation above. For example, add
+`--extension-profile com.example.WidgetHost.Widget=/path/to/Widget.mobileprovision`.
+Use the same distribution identity for every profile. The command checks the app and
+its extensions in both the archive and exported IPA, including their version, build,
+entitlements, signing certificate and embedded profile.

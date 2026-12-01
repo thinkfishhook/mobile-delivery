@@ -1,7 +1,5 @@
 package delivery
 
-import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.util.UUID
 import kotlin.io.path.*
@@ -14,6 +12,7 @@ internal fun <T> withExistingSigningIdentity(
     env: Map<String, String>,
     profile: Path,
     certificate: String,
+    embedded: Map<String, Path> = emptyMap(),
     action: (SigningIdentity) -> T,
 ): T {
     require(Regex("[0-9A-F]{40}").matches(certificate)) {
@@ -24,39 +23,59 @@ internal fun <T> withExistingSigningIdentity(
         val temp = createTempDirectory("local-archive-profile-")
         try {
             // Snapshot the input so the bytes validated are the bytes installed.
-            val bytes = profile.readBytes()
-            val copy = temp.resolve("app.mobileprovision").apply { writeBytes(bytes) }
             val environment = buildEnvironment(env)
-            val decoded =
-                try {
-                    validateProfile(
-                        parsePlist(
-                            commands.run(
-                                listOf("security", "cms", "-D", "-i", copy.toString()),
-                                env = environment,
+            val inputs =
+                config.provisioningTargets.associate { target ->
+                    val path =
+                        if (target.bundleId == config.bundleId) profile
+                        else
+                            requireNotNull(embedded[target.bundleId]) {
+                                "Missing --extension-profile for ${target.target} (${target.bundleId})"
+                            }
+                    val bytes = path.readBytes()
+                    val copy = temp.resolve("app.mobileprovision").apply { writeBytes(bytes) }
+                    val decoded =
+                        try {
+                            validateProfile(
+                                parsePlist(
+                                    commands.run(
+                                        listOf("security", "cms", "-D", "-i", copy.toString()),
+                                        env = environment,
+                                    )
+                                ),
+                                config,
+                                target = target,
                             )
-                        ),
-                        config,
-                    )
-                } catch (problem: CredentialProblem) {
-                    val reason =
-                        problem.message
-                            .orEmpty()
-                            .lineSequence()
-                            .first()
-                            .removePrefix("IOS_PROFILE_BASE64: ")
-                    throw IllegalArgumentException(
-                        "Local provisioning profile rejected: $reason Supply a matching manual App Store profile with --profile.",
-                        problem,
-                    )
+                        } catch (problem: CredentialProblem) {
+                            val reason =
+                                problem.message
+                                    .orEmpty()
+                                    .lineSequence()
+                                    .first()
+                                    .removePrefix("IOS_PROFILE_BASE64: ")
+                            if (target.bundleId != config.bundleId)
+                                throw IllegalArgumentException(
+                                    "Local provisioning profile rejected for ${target.target}. Supply a matching --extension-profile for ${target.bundleId}."
+                                )
+                            throw IllegalArgumentException(
+                                "Local provisioning profile rejected: $reason Supply a matching manual App Store profile with --profile.",
+                                problem,
+                            )
+                        }
+                    require(
+                        UUID.fromString(decoded.uuid)
+                            .toString()
+                            .equals(decoded.uuid, ignoreCase = true)
+                    ) {
+                        "Profile UUID must be a canonical UUID"
+                    }
+                    require(certificate in decoded.certificates) {
+                        "Selected identity is not in the provisioning profile for ${target.target}; supply ${if (target.bundleId == config.bundleId) "--profile" else "--extension-profile ${target.bundleId}=PATH"}"
+                    }
+                    target.bundleId to ProfileInput(bytes, decoded)
                 }
-            require(
-                UUID.fromString(decoded.uuid).toString().equals(decoded.uuid, ignoreCase = true)
-            ) {
-                "Profile UUID must be a canonical UUID"
-            }
-            require(certificate in decoded.certificates) {
-                "Selected identity is not in the provisioning profile"
+            require(embedded.keys == config.ios.embeddedTargets.map { it.bundleId }.toSet()) {
+                "Unexpected --extension-profile bundle ID"
             }
             val valid =
                 distributionIdentities(
@@ -68,24 +87,14 @@ internal fun <T> withExistingSigningIdentity(
             require(certificate in valid) {
                 "Selected distribution identity is not available and valid in the current keychain search list"
             }
-            val installed =
-                home.resolve(
-                    "Library/MobileDevice/Provisioning Profiles/${decoded.uuid}.mobileprovision"
+            withInstalledProfiles(home, inputs.values.toList()) {
+                action(
+                    SigningIdentity(
+                        inputs.getValue(config.bundleId).decoded.uuid,
+                        certificate,
+                        embedded.keys.associateWith { inputs.getValue(it).decoded.uuid },
+                    )
                 )
-            installed.parent.createDirectories()
-            require(
-                !installed.isSymbolicLink() &&
-                    (!installed.exists(NOFOLLOW_LINKS) ||
-                        Files.isRegularFile(installed, NOFOLLOW_LINKS))
-            ) {
-                "Installed provisioning profile must be a regular file, not a link"
-            }
-            val previous = if (installed.exists()) installed.readBytes() else null
-            try {
-                installed.writeBytes(bytes)
-                action(SigningIdentity(decoded.uuid, certificate))
-            } finally {
-                if (previous == null) installed.deleteIfExists() else installed.writeBytes(previous)
             }
         } finally {
             temp.toFile().deleteRecursively()

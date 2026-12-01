@@ -41,7 +41,7 @@ class LocalArchiveTest {
         <key>DeveloperCertificates</key><array><data>$profileCertificateData</data></array>
         </dict></plist>"""
 
-    private inner class Fixture(val directory: Path) {
+    private inner class Fixture(val directory: Path, val appConfig: DeliveryConfig = config) {
         val root = directory.resolve("repo").createDirectories()
         val home = directory.resolve("home").createDirectories()
         val output = directory.resolve("result")
@@ -71,7 +71,9 @@ class LocalArchiveTest {
             root.resolve(".github").createDirectories()
             root
                 .resolve(DeliveryConfig.DEFAULT_PATH)
-                .writeText(json.encodeToString(config.copy(appId = "", internalGroup = "")) + "\n")
+                .writeText(
+                    json.encodeToString(appConfig.copy(appId = "", internalGroup = "")) + "\n"
+                )
             root
                 .resolve(config.ios.project)
                 .createDirectories()
@@ -342,6 +344,50 @@ class LocalArchiveTest {
             )
         }
     }
+
+    @Test
+    fun `archive-local resolves named extension profile paths before running any archive`() =
+        temp { directory ->
+            val widget = ProvisionedTarget("Widget", "${config.bundleId}.Widget")
+            val f =
+                Fixture(
+                    directory,
+                    config.copy(ios = config.ios.copy(embeddedTargets = listOf(widget))),
+                )
+            val error = assertFails { f.run() }
+            assertContains(error.message.orEmpty(), "Missing --extension-profile for Widget")
+            val second = Fixture(directory.resolve("second"), f.appConfig)
+            val widgetFile =
+                directory.resolve("Widget.mobileprovision").apply {
+                    writeText("Widget CMS fixture")
+                }
+            val widgetUuid = "22222222-2222-4333-8444-555555555555"
+            val original = second.native.respond!!
+            second.native.respond = { call ->
+                if (
+                    "cms" in call.args &&
+                        Path.of(call.args.last()).readText() == widgetFile.readText()
+                ) {
+                    CommandResult(
+                        0,
+                        profile.replace(config.bundleId, widget.bundleId).replace(uuid, widgetUuid),
+                        "",
+                    )
+                } else original(call)
+            }
+            // This fixture's project has no Widget target. Both valid inputs should reach the
+            // overlay.
+            val failure =
+                assertFailsWith<ArtifactError> {
+                    second.run(
+                        second.args +
+                            arrayOf("--extension-profile", "${widget.bundleId}=$widgetFile")
+                    )
+                }
+            assertContains(failure.message.orEmpty(), "Widget app-extension target")
+            assertFalse(second.installed.exists())
+            assertFalse(second.installed.resolveSibling("$widgetUuid.mobileprovision").exists())
+        }
 
     @Test
     fun `CI archive still produces its original delivery manifest through shared native path`() =

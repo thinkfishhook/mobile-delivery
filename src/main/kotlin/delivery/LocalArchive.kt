@@ -34,6 +34,7 @@ internal data class LocalArchiveEvidence(
 private data class LocalArchiveOptions(
     val sha: String,
     val profile: Path,
+    val embedded: Map<String, Path>,
     val certificate: String,
     val version: MarketingVersion,
     val number: BuildNumber,
@@ -43,16 +44,14 @@ private data class LocalArchiveOptions(
         fun parse(args: List<String>, root: Path): LocalArchiveOptions {
             val required =
                 setOf("--sha", "--profile", "--identity", "--version", "--build", "--output")
-            val flags = args.chunked(2).map { it.first() }
-            require(
-                args.size == required.size * 2 &&
-                    flags.toSet() == required &&
-                    flags.distinct().size == flags.size
-            ) {
+            require(args.size % 2 == 0) { "Archive options require values" }
+            val pairs = args.chunked(2)
+            val flags = pairs.map { it.first() }.filter { it != "--extension-profile" }
+            require(flags.size == required.size && flags.toSet() == required) {
                 "archive-local requires --sha, --profile, --identity, --version, --build and --output"
             }
-            val values = args.chunked(2).associate { it[0] to it[1] }
-            require(values.values.none { it.isBlank() || it.any(Char::isISOControl) }) {
+            val values = pairs.associate { (key, value) -> key to value }
+            require(pairs.none { (_, value) -> value.isBlank() || value.any(Char::isISOControl) }) {
                 "Arguments must be nonblank single-line values"
             }
             val sha = values.getValue("--sha")
@@ -67,9 +66,23 @@ private data class LocalArchiveOptions(
             require(!canonical.exists(java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
                 "--output must not already exist; use a new directory"
             }
+            val extra =
+                pairs
+                    .filter { it[0] == "--extension-profile" }
+                    .map { (_, value) ->
+                        val parts = value.split('=', limit = 2)
+                        require(parts.size == 2 && parts.all { it.isNotBlank() }) {
+                            "--extension-profile requires BUNDLE_ID=PATH"
+                        }
+                        parts.first() to root.resolve(parts.last()).toRealPath()
+                    }
+            require(extra.distinctBy { it.first }.size == extra.size) {
+                "Duplicate --extension-profile bundle ID"
+            }
             return LocalArchiveOptions(
                 sha,
                 root.resolve(values.getValue("--profile")).toRealPath(),
+                extra.toMap(),
                 certificate,
                 MarketingVersion(values.getValue("--version")),
                 BuildNumber(values.getValue("--build")),
@@ -156,6 +169,7 @@ internal fun localArchive(
                 environment,
                 options.profile,
                 options.certificate,
+                options.embedded,
             ) { identity ->
                 profileUuid = identity.profile
                 Signing(config, commands, env)
