@@ -77,6 +77,19 @@ automatic deployment used the package from that CI run and the configured intern
 group can install the build. A `deploy/testflight/…` receipt identifies the delivered
 commit. Keep the App Store switch off until public release is ready.
 
+The `internal_group` setting chooses who receives a TestFlight build. By default,
+that build can later go to external testers or the App Store. To permanently
+restrict a build to internal testers, set `"testflight_internal_only": true` in
+`.github/delivery.json` before CI or manual preparation. Pin the shared actions
+to a revision that supports the setting. Xcode applies the restriction at export.
+Apple labels the processed build **Internal**. [Apple’s internal testing guide](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)
+
+Reruns reuse the sealed IPA. If the setting changes, restore its original value
+to resume that package, or start a new preparation for a different audience.
+With public release enabled, preflight and promotion skip internal-only builds.
+An earlier eligible build can still be selected. To prepare a new public candidate,
+omit the setting or set it to `false` before building.
+
 Apps that use commit-count build numbers can set `"build_numbering": "commit_count"` in
 `.github/delivery.json`. CI reserves `<source commit count>.<attempt>` for the verified
 commit. The same ledger allocates manual builds from the three-component sequence and

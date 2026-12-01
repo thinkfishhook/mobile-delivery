@@ -110,6 +110,7 @@ class DeliveryToolHarness(val root: Path) {
             putJsonObject("attributes") {
                 put("version", number)
                 put("processingState", "VALID")
+                put("buildAudienceType", "APP_STORE_ELIGIBLE")
                 put("expired", false)
                 put("uploadedDate", uploadedAt)
             }

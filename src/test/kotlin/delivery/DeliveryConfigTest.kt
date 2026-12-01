@@ -19,6 +19,20 @@ class DeliveryConfigTest {
         .toString()
 
     @Test
+    fun `internal only export requires an explicit boolean opt in`() {
+        assertFalse(DeliveryConfig.parse(example("kmp")).testFlightInternalOnly)
+        for (enabled in listOf(false, true)) {
+            val parsed = DeliveryConfig.parse(changed { put("testflight_internal_only", enabled) })
+            assertEquals(enabled, parsed.testFlightInternalOnly)
+        }
+        for (invalid in listOf(JsonPrimitive("true"), JsonNull, JsonPrimitive(1))) {
+            assertFails {
+                DeliveryConfig.parse(changed { put("testflight_internal_only", invalid) })
+            }
+        }
+    }
+
+    @Test
     fun `apps can declare their own release binary strings`() {
         DeliveryConfig.parse(
             changed {

@@ -120,6 +120,44 @@ class SplitDeliveryTest {
         }
 
     @Test
+    fun `reruns recover the sealed audience and refuse a changed configuration before archive or download`() =
+        temp { root ->
+            val world = World(root)
+            val request = preparationRequest(origin = PackageOrigin.MANUAL)
+            val store = MemoryReservations()
+            val reservations = PreparationReservations(store) { emptySet() }
+            val preparation = reservations.reserve(request, MarketingVersion("26.09.01"))
+            val original = preparedManifest(preparation).copy(testFlightInternalOnly = true)
+            reservations.seal(preparation, original)
+            var recoveries = 0
+            fun service(enabled: Boolean) =
+                SplitDelivery(
+                    config.copy(testFlightInternalOnly = enabled),
+                    world.apple,
+                    world.source,
+                    world.builds,
+                    reservations,
+                    store,
+                    { record, directory ->
+                        assertEquals(original, record.manifest)
+                        recoveries++
+                        RetainedPackage(directory.resolve(original.ipa.name), original)
+                    },
+                    clock,
+                )
+            val rerun = request.copy(producer = request.producer.copy(attempt = 2))
+            val error =
+                assertFailsWith<IllegalArgumentException> { service(false).prepare(rerun, root) }
+            assertContains(error.message.orEmpty(), "testflight_internal_only=true")
+            assertEquals(0, recoveries)
+            val recovered = service(true).prepare(rerun, root)
+            assertFalse(recovered.retain)
+            assertEquals(original, recovered.record.manifest)
+            assertEquals(1, recoveries)
+            assertTrue(world.builds.archived.isEmpty())
+        }
+
+    @Test
     fun `sealed preparation reruns reuse retained identity and bytes without another archive`() =
         temp { root ->
             val world = World(root)

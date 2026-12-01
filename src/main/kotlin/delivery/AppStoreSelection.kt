@@ -53,6 +53,7 @@ class StoreFacts(
     val submissions: List<ReviewSubmission> = emptyList(),
     val unqualifiedReceipts: Set<String> = emptySet(),
     val preparations: Map<String, Preparation> = emptyMap(),
+    val internalOnlyNumbers: Set<String> = emptySet(),
 ) {
     val ignoredVersions =
         versions.filterNot { MarketingVersion.accepts(it.version) }.map { it.version }.distinct()
@@ -132,6 +133,9 @@ fun eligibilityRules(
 ): List<EligibilityRule> {
     return listOf(
         EligibilityRule("has a TestFlight receipt") { it.receipt != null },
+        EligibilityRule("has an App Store eligible build audience") {
+            it.build.audience == APP_STORE_AUDIENCE && it.build.number !in facts.internalOnlyNumbers
+        },
         EligibilityRule("is not expired or invalid in Apple") {
             it.build.processingState == "VALID" && !it.build.expired
         },

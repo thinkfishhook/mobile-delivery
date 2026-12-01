@@ -15,7 +15,14 @@ class AppStoreReleaseTest {
             Preparation(preparationRequest(), MarketingVersion("26.09.02"), BuildNumber("405.1.1"))
         val manifest = preparedManifest(p, "ipa".toByteArray())
         store.apple.builds +=
-            TestFlightBuild("modern", p.version.value, p.number.value, "VALID", false)
+            TestFlightBuild(
+                "modern",
+                p.version.value,
+                p.number.value,
+                "VALID",
+                false,
+                audience = APP_STORE_AUDIENCE,
+            )
         store.source.shas += p.request.sha
         store.tags.write(
             "deploy/testflight/${p.version}/${p.number}",
@@ -72,27 +79,37 @@ class AppStoreReleaseTest {
             state: String = "VALID",
             expired: Boolean = false,
             receipt: Boolean = true,
+            audience: String? = APP_STORE_AUDIENCE,
         ) =
-            TestFlightBuild("build-$number", version, number, state, expired).also {
-                source.shas += "sha-$number"
-                apple.builds += it
-                artifacts.retain(version, number, "sha-$number")
-                if (receipt)
-                    tags.tags["deploy/testflight/$version/$number"] =
-                        "sha-$number" to
-                            Receipt(
-                                "sha-$number",
-                                MarketingVersion(version),
-                                BuildNumber(number),
-                                it.id,
-                            )
-            }
+            TestFlightBuild("build-$number", version, number, state, expired, audience = audience)
+                .also {
+                    source.shas += "sha-$number"
+                    apple.builds += it
+                    artifacts.retain(version, number, "sha-$number")
+                    if (receipt)
+                        tags.tags["deploy/testflight/$version/$number"] =
+                            "sha-$number" to
+                                Receipt(
+                                    "sha-$number",
+                                    MarketingVersion(version),
+                                    BuildNumber(number),
+                                    it.id,
+                                )
+                }
 
         fun preparedBuild(
             number: String,
             request: PreparationRequest = preparationRequest(),
         ): Preparation {
-            val build = TestFlightBuild("build-$number", "26.09.02", number, "VALID", false)
+            val build =
+                TestFlightBuild(
+                    "build-$number",
+                    "26.09.02",
+                    number,
+                    "VALID",
+                    false,
+                    audience = APP_STORE_AUDIENCE,
+                )
             apple.builds += build
             val preparation =
                 Preparation(request, MarketingVersion(build.version), BuildNumber(number))
@@ -262,6 +279,9 @@ class AppStoreReleaseTest {
                     preparation = reserved,
                 )
         record = PreparationRecord(reserved)
+        assertEquals("405.1", selectBuild(release.facts())?.build?.number)
+
+        record = sealed.copy(manifest = sealed.manifest!!.copy(testFlightInternalOnly = true))
         assertEquals("405.1", selectBuild(release.facts())?.build?.number)
 
         record = sealed
@@ -1085,6 +1105,19 @@ class AppStoreReleaseTest {
         assertEquals("is not held", selection.failure(selection.candidates.first()))
         // 405.1 and 403.1 were checked for the hold once each; the older 402.1 never was.
         assertEquals(2, store.tags.commitReads - reads)
+    }
+
+    @Test
+    fun `release and preflight skip newer internal only and unclassified builds`() {
+        for (audience in listOf(INTERNAL_ONLY_AUDIENCE, null, "UNKNOWN")) {
+            val store = released()
+            store.build("405.1")
+            store.build("406.1", audience = audience)
+            val lines = AppStorePreflight(store.release(), store.apple, store.symbols()).verify()
+            assertContains(lines, "Would select 26.09.02/405.1")
+            assertContains(lines, "26.09.02/406.1: fails: has an App Store eligible build audience")
+            assertContains(store.release().promote(manual).outcome, "submitted 26.09.02/405.1")
+        }
     }
 
     @Test

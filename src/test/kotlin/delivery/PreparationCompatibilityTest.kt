@@ -11,7 +11,14 @@ class PreparationCompatibilityTest {
             val p = preparation(PackageOrigin.CI_VERIFIED)
             world.source.shas = listOf(p.request.sha)
             world.apple.builds +=
-                TestFlightBuild("ci", p.version.value, p.number.value, "VALID", false)
+                TestFlightBuild(
+                    "ci",
+                    p.version.value,
+                    p.number.value,
+                    "VALID",
+                    false,
+                    audience = APP_STORE_AUDIENCE,
+                )
             world.apple.testers += "ci"
             val delivered = mutableListOf<String>()
             val release =
@@ -63,6 +70,7 @@ class PreparationCompatibilityTest {
                     original.number.value,
                     "VALID",
                     false,
+                    audience = APP_STORE_AUDIENCE,
                 )
             val release =
                 AppStoreRelease(
@@ -98,7 +106,14 @@ class PreparationCompatibilityTest {
         val world = World(output)
         val p = preparation(PackageOrigin.MANUAL)
         world.apple.builds +=
-            TestFlightBuild("reserved", p.version.value, p.number.value, "VALID", false)
+            TestFlightBuild(
+                "reserved",
+                p.version.value,
+                p.number.value,
+                "VALID",
+                false,
+                audience = APP_STORE_AUDIENCE,
+            )
         val release =
             AppStoreRelease(
                 config,
@@ -146,7 +161,14 @@ class PreparationCompatibilityTest {
             world.deliver("source-sha")
             val p = preparation(PackageOrigin.MANUAL)
             world.apple.builds +=
-                TestFlightBuild("manual", p.version.value, p.number.value, "VALID", false)
+                TestFlightBuild(
+                    "manual",
+                    p.version.value,
+                    p.number.value,
+                    "VALID",
+                    false,
+                    audience = APP_STORE_AUDIENCE,
+                )
             val tag = "deploy/testflight/${p.version}/${p.number}"
             world.tags.write(
                 tag,
@@ -177,7 +199,14 @@ class PreparationCompatibilityTest {
             val world = World(output)
             val p = preparation(PackageOrigin.MANUAL)
             world.apple.builds +=
-                TestFlightBuild("manual", p.version.value, p.number.value, "VALID", false)
+                TestFlightBuild(
+                    "manual",
+                    p.version.value,
+                    p.number.value,
+                    "VALID",
+                    false,
+                    audience = APP_STORE_AUDIENCE,
+                )
             assertTrue(world.beta().traces("source-sha").traces.isEmpty())
             assertFalse(world.sweep().run("source-sha").broken)
             assertTrue(world.tags.tags.isEmpty())
@@ -202,7 +231,14 @@ class PreparationCompatibilityTest {
             val world = World(output)
             val p = preparation(PackageOrigin.MANUAL)
             world.apple.builds +=
-                TestFlightBuild("manual", p.version.value, p.number.value, "VALID", false)
+                TestFlightBuild(
+                    "manual",
+                    p.version.value,
+                    p.number.value,
+                    "VALID",
+                    false,
+                    audience = APP_STORE_AUDIENCE,
+                )
             world.apple.testers += "manual"
             val release =
                 AppStoreRelease(

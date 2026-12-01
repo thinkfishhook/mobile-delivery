@@ -35,7 +35,7 @@ class AppStorePreflight(
         val candidate = selection.selected
         lines +=
             candidate?.let { "Would select ${it.build.version}/${it.build.number}" }
-                ?: "No TestFlight build is newer than the last App Store release"
+                ?: "No eligible TestFlight build for App Store release"
         selection.candidates.take(3).forEach { option ->
             lines +=
                 "${option.build.version}/${option.build.number}: " +

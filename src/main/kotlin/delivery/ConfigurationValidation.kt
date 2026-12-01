@@ -122,6 +122,10 @@ private fun validateShape(
             if (value !is JsonPrimitive || !value.isString || value.content !in options)
                 problems += "$path must be one of ${options.joinToString(", ")}"
         }
+        PrimitiveKind.BOOLEAN -> {
+            if (value !is JsonPrimitive || value.isString || value.booleanOrNull == null)
+                problems += "$path must be a boolean"
+        }
         PrimitiveKind.STRING -> {
             if (value !is JsonPrimitive || !value.isString) problems += "$path must be a string"
             else if (value.content.isBlank() && path !in allowedBlank)

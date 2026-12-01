@@ -93,7 +93,7 @@ class FakeApple : Apple {
     override fun lookup(version: MarketingVersion, number: BuildNumber) =
         builds
             .find { it.version == version.value && it.number == number.value }
-            ?.let { AppleBuild(it.id, it.processingState, it.expired) }
+            ?.let { AppleBuild(it.id, it.processingState, it.expired, it.audience) }
             .also { reads += "lookup" }
 
     // TestFlight states that will never become testable, by build ID.
@@ -158,6 +158,7 @@ class FakeApple : Apple {
                         uploadOutcome,
                         false,
                         now.toOffsetDateTime().toString(),
+                        audience = APP_STORE_AUDIENCE,
                     )
         }
         if (redundant) throw CommandError("Redundant binary upload")
@@ -169,7 +170,15 @@ class FakeApple : Apple {
     fun reveal() {
         uploads.addAll(0, unlisted)
         unlisted.forEach {
-            builds += TestFlightBuild("build-${it.number}", it.version, it.number, "VALID", false)
+            builds +=
+                TestFlightBuild(
+                    "build-${it.number}",
+                    it.version,
+                    it.number,
+                    "VALID",
+                    false,
+                    audience = APP_STORE_AUDIENCE,
+                )
         }
         unlisted.clear()
     }
@@ -488,7 +497,7 @@ class World(val output: Path, val at: Clock = clock) {
             "IOS_APPSTORE_ENABLED" to "true",
         )
 
-    fun beta(run: String = "${runs++}") =
+    fun beta(run: String = "${runs++}", config: DeliveryConfig = delivery.config) =
         BetaDelivery(config, apple, tags, artifacts.forRun(run), source, builds, env(run), at)
 
     fun symbols() = ReleaseSymbols(artifacts.forRun("release"), FakeReleases(), output)

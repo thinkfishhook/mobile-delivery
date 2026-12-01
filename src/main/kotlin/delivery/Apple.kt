@@ -12,6 +12,10 @@ data class AppleUpload(
     val reason: String? = null,
     val uploadedAt: String? = null,
 ) {
+    // Xcode's export validation can create a buildUpload before sending any IPA bytes.
+    val awaitingFile: Boolean
+        get() = state == "AWAITING_UPLOAD" && uploadedAt == null && !received
+
     // Apple has the file: it is processing or processed it, or refused a repeat of a number it
     // already has (ITMS-90189, redundant binary upload).
     val received: Boolean
@@ -42,7 +46,26 @@ fun commitInNotes(notes: String?) = notes?.let {
 // TestFlight will never make this build installable again (expired, invalid or failed).
 class TerminalTestFlightState(val state: String) : CommandError("Terminal TestFlight state: $state")
 
-data class AppleBuild(val id: String, val processingState: String, val expired: Boolean)
+const val INTERNAL_ONLY_AUDIENCE = "INTERNAL_ONLY"
+const val APP_STORE_AUDIENCE = "APP_STORE_ELIGIBLE"
+
+internal fun requireInternalAudience(
+    version: MarketingVersion,
+    number: BuildNumber,
+    audience: String?,
+) {
+    require(audience == INTERNAL_ONLY_AUDIENCE) {
+        "Apple has not confirmed TestFlight Internal Only for $version/$number " +
+            "(buildAudienceType=$audience). Check this build in App Store Connect before distributing."
+    }
+}
+
+data class AppleBuild(
+    val id: String,
+    val processingState: String,
+    val expired: Boolean,
+    val audience: String? = null,
+)
 
 // A TestFlight build as App Store Connect lists it, with its marketing version.
 data class TestFlightBuild(
@@ -52,6 +75,7 @@ data class TestFlightBuild(
     val processingState: String,
     val expired: Boolean,
     val uploadedAt: String? = null,
+    val audience: String? = null,
 ) {
     val count: Int?
         get() = number.substringBefore('.').toIntOrNull()

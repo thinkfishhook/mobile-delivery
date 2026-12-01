@@ -225,11 +225,15 @@ class Sweep(
             try {
                 val preparation =
                     preparationRecords[number]?.let { record ->
-                        record.preparation.takeIf {
-                            record.manifest != null &&
-                                it.version == version &&
-                                it.request.bundleId == config.bundleId
-                        } ?: return@mapNotNull null
+                        val matching =
+                            record.preparation.takeIf {
+                                record.manifest != null &&
+                                    it.version == version &&
+                                    it.request.bundleId == config.bundleId
+                            } ?: return@mapNotNull null
+                        if (record.manifest?.testFlightInternalOnly == true)
+                            requireInternalAudience(version, number, build.audience)
+                        matching
                     }
                 if (
                     preparation == null && (number.legacyCount ?: return@mapNotNull null) < baseline
