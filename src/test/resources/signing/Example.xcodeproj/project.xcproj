@@ -7,6 +7,7 @@
     { "kind": "folder", "path": "Sources", "target-membership": [ "iosApp" ], },
     { "kind": "group", "name": "Products", "children": [
       { "path": "<PRODUCTS>/iosApp.app", "id": "AAA000000000000000000002", "type": "wrapper.application", "index": false },
+      { "path": "<PRODUCTS>/Widget.appex", "id": "CCC000000000000000000002", "type": "wrapper.app-extension", "index": false },
       { "path": "<PRODUCTS>/Resources.bundle", "id": "BBB000000000000000000002", "type": "wrapper.cfbundle", "index": false },
     ], },
   ],
@@ -42,6 +43,12 @@
       "product": "Products/Resources.bundle",
       "build-phases": [ "resources", ],
       "build-settings": { "CODE_SIGN_STYLE": "Automatic", "PRODUCT_BUNDLE_IDENTIFIER": "org.example.resources", },
+    },
+    {
+      "name": "Widget", "id": "CCC000000000000000000001", "full-product-type": "com.apple.product-type.app-extension",
+      "product": "Products/Widget.appex",
+      "build-phases": [ "compile-sources", "frameworks", "resources" ],
+      "build-settings": { "PRODUCT_BUNDLE_IDENTIFIER": "org.example.iosApp.Widget", "CURRENT_PROJECT_VERSION": "7", "SDKROOT": "iphoneos", "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator", },
     },
   ],
   "build-settings": {

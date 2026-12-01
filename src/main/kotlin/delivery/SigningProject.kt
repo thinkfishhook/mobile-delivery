@@ -11,12 +11,18 @@ private val xcodeProjectJson = Json {
     allowComments = true
 }
 
-private fun signingSettings(config: DeliveryConfig, build: Build, identity: SigningIdentity) =
+private fun signingSettings(
+    config: DeliveryConfig,
+    build: Build,
+    identity: SigningIdentity,
+    product: ProvisionedTarget,
+) =
     mapOf(
         "CODE_SIGN_STYLE" to JsonPrimitive("Manual"),
         "CODE_SIGN_IDENTITY" to JsonPrimitive(identity.certificate),
         "DEVELOPMENT_TEAM" to JsonPrimitive(config.teamId),
-        "PROVISIONING_PROFILE_SPECIFIER" to JsonPrimitive(identity.profile),
+        "PROVISIONING_PROFILE_SPECIFIER" to
+            JsonPrimitive(identity.profiles(config).getValue(product.bundleId)),
         "MARKETING_VERSION" to JsonPrimitive(build.version.value),
         "CURRENT_PROJECT_VERSION" to JsonPrimitive(build.number.value),
     )
@@ -27,42 +33,42 @@ fun appSigningProject(
     build: Build,
     identity: SigningIdentity,
 ): JsonObject {
-    val objects = document.getValue("objects").jsonObject
-    val targets =
-        objects.values
-            .map { it.jsonObject }
-            .filter {
-                it["isa"]?.jsonPrimitive?.content == "PBXNativeTarget" &&
-                    it["name"]?.jsonPrimitive?.content == config.ios.target &&
-                    it["productType"]?.jsonPrimitive?.content ==
-                        "com.apple.product-type.application"
-            }
-    if (targets.size != 1)
-        throw ArtifactError("Expected one ${config.ios.target} application target")
-    val configs =
-        objects
-            .getValue(targets.single().string("buildConfigurationList"))
-            .jsonObject
-            .getValue("buildConfigurations")
-            .jsonArray
-    val releases =
-        configs
-            .map { it.jsonPrimitive.content }
-            .filter { objects.getValue(it).jsonObject.string("name") == "Release" }
-    if (releases.size != 1) throw ArtifactError("Expected one app Release configuration")
-    val key = releases.single()
-    val release = objects.getValue(key).jsonObject
-    val settings =
-        release.getValue("buildSettings").jsonObject + signingSettings(config, build, identity)
-    return JsonObject(
-        document +
-            ("objects" to
-                JsonObject(
-                    objects +
-                        (key to JsonObject(release + ("buildSettings" to JsonObject(settings))))
-                ))
-    )
+    val objects = document.getValue("objects").jsonObject.toMutableMap()
+    for (product in config.provisioningTargets) {
+        val type = productType(config, product)
+        val target =
+            objects.values
+                .map { it.jsonObject }
+                .singleOrNull {
+                    it["isa"] == JsonPrimitive("PBXNativeTarget") &&
+                        it["name"] == JsonPrimitive(product.target) &&
+                        it["productType"] == JsonPrimitive("com.apple.product-type.$type")
+                } ?: throw ArtifactError("Expected one ${product.target} $type target")
+        val configs =
+            objects
+                .getValue(target.string("buildConfigurationList"))
+                .jsonObject
+                .getValue("buildConfigurations")
+                .jsonArray
+        val key =
+            configs
+                .map { it.jsonPrimitive.content }
+                .singleOrNull { objects.getValue(it).jsonObject.string("name") == "Release" }
+                ?: throw ArtifactError("Expected one ${product.target} Release configuration")
+        val release = objects.getValue(key).jsonObject
+        val settings = release.getValue("buildSettings").jsonObject
+        val overlay = signingSettings(config, build, identity, product)
+        // A pre-existing SDK-qualified signing setting takes precedence on device.
+        val updated =
+            settings.mapValues { (key, value) -> overlay[key.substringBefore('[')] ?: value } +
+                overlay
+        objects[key] = JsonObject(release + ("buildSettings" to JsonObject(updated)))
+    }
+    return JsonObject(document + ("objects" to JsonObject(objects)))
 }
+
+private fun productType(config: DeliveryConfig, product: ProvisionedTarget) =
+    if (product.bundleId == config.bundleId) "application" else "app-extension"
 
 private fun hierarchicalSigningProject(
     text: String,
@@ -100,19 +106,31 @@ private fun hierarchicalSigningProject(
         (document["targets"] as? JsonArray)?.map {
             it as? JsonObject ?: throw ArtifactError("Unsupported project.xcproj target")
         } ?: throw ArtifactError("Expected project.xcproj targets")
-    val matches = targets.indices.filter { targets[it]["name"] == JsonPrimitive(config.ios.target) }
-    if (matches.size != 1)
-        throw ArtifactError("Expected one ${config.ios.target} application target")
-    val index = matches.single()
-    val target = targets[index]
-    val application =
-        target["product-type"]?.let { it == JsonPrimitive("application") }
-            ?: (target["full-product-type"] == JsonPrimitive("com.apple.product-type.application"))
-    if (!application) throw ArtifactError("Expected one ${config.ios.target} application target")
+    val updated = targets.toMutableList()
+    for (product in config.provisioningTargets) {
+        val type = productType(config, product)
+        val index =
+            targets.indices.singleOrNull { targets[it]["name"] == JsonPrimitive(product.target) }
+                ?: throw ArtifactError("Expected one ${product.target} $type target")
+        val target = targets[index]
+        val correctType =
+            target["product-type"]?.let { it == JsonPrimitive(type) }
+                ?: (target["full-product-type"] == JsonPrimitive("com.apple.product-type.$type"))
+        if (!correctType) throw ArtifactError("Expected one ${product.target} $type target")
+        updated[index] =
+            overlayTarget(target, names, signingSettings(config, build, identity, product))
+    }
+    return JsonObject(document + ("targets" to JsonArray(updated)))
+}
+
+private fun overlayTarget(
+    target: JsonObject,
+    names: List<String>,
+    overlay: Map<String, JsonPrimitive>,
+): JsonObject {
     val settings =
         (target["build-settings"] ?: JsonObject(emptyMap())) as? JsonObject
             ?: throw ArtifactError("Expected project.xcproj target build-settings object")
-    val overlay = signingSettings(config, build, identity)
     for (key in settings.keys) {
         val base = key.substringBefore('[')
         if (base !in overlay || key == base) continue
@@ -137,11 +155,7 @@ private fun hierarchicalSigningProject(
         }
         updatedSettings["$key[config=Release]"] = value
     }
-    val updated = JsonObject(target + ("build-settings" to JsonObject(updatedSettings)))
-    return JsonObject(
-        document +
-            ("targets" to JsonArray(targets.mapIndexed { i, t -> if (i == index) updated else t }))
-    )
+    return JsonObject(target + ("build-settings" to JsonObject(updatedSettings)))
 }
 
 internal fun <T> withSigningProject(

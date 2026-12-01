@@ -28,6 +28,9 @@ inputs:
   distribution-p12-password:
     description: Signing certificate password.
     required: true
+  embedded-profiles:
+    description: JSON object mapping declared extension bundle IDs to base64 App Store profiles.
+    required: false
   provisioning-profile:
     description: App Store provisioning profile.
     required: true
@@ -140,6 +143,7 @@ runs:
         ASC_STRICT_AUTH: 'true'
         IOS_DISTRIBUTION_P12_BASE64: ${{ inputs.distribution-p12 }}
         IOS_DISTRIBUTION_P12_PASSWORD: ${{ inputs.distribution-p12-password }}
+        IOS_EMBEDDED_PROFILES_BASE64: ${{ inputs.embedded-profiles }}
         IOS_PROFILE_BASE64: ${{ inputs.provisioning-profile }}
       run: mobile-delivery preparePackage
     - name: Retain the sealed signed package

@@ -17,7 +17,7 @@ class BuildEnvironment(unittest.TestCase):
         for name in (
             "ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_PRIVATE_KEY", "GH_TOKEN",
             "GITHUB_TOKEN", "IOS_RECEIPT_TOKEN", "IOS_DISTRIBUTION_P12_BASE64",
-            "IOS_DISTRIBUTION_P12_PASSWORD", "IOS_PROFILE_BASE64",
+            "IOS_DISTRIBUTION_P12_PASSWORD", "IOS_PROFILE_BASE64", "IOS_EMBEDDED_PROFILES_BASE64",
         ):
             self.assertTrue(name not in os.environ, f"{name} must not reach app commands")
 

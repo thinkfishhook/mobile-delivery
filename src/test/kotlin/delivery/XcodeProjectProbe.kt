@@ -59,18 +59,40 @@ object XcodeProjectProbe {
         }
         val build =
             Build("source-sha", MarketingVersion("26.09.01"), BuildNumber("234.1"), "build-url")
-        Signing(config, commands, System.getenv()).withProject(
+        val widget = ProvisionedTarget("Widget", "org.example.iosApp.Widget")
+        val host =
+            config.copy(
+                bundleId = "org.example.iosApp",
+                ios = config.ios.copy(embeddedTargets = listOf(widget)),
+            )
+        Signing(host, commands, System.getenv()).withProject(
             root,
             build,
-            SigningIdentity("fixture-profile", "fixture-certificate"),
+            SigningIdentity(
+                "fixture-profile",
+                "fixture-certificate",
+                mapOf(widget.bundleId to "widget-profile"),
+            ),
         ) {
             val release = settings("iosApp", "Release", "iphoneos")
+            assertEquals(host.bundleId, release.string("PRODUCT_BUNDLE_IDENTIFIER"))
             assertEquals("Manual", release.string("CODE_SIGN_STYLE"))
             assertEquals("fixture-profile", release.string("PROVISIONING_PROFILE_SPECIFIER"))
             assertEquals("fixture-certificate", release.string("CODE_SIGN_IDENTITY"))
             assertEquals(config.teamId, release.string("DEVELOPMENT_TEAM"))
             assertEquals("26.09.01", release.string("MARKETING_VERSION"))
             assertEquals("234.1", release.string("CURRENT_PROJECT_VERSION"))
+            val extension = settings("Widget", "Release", "iphoneos")
+            assertEquals(widget.bundleId, extension.string("PRODUCT_BUNDLE_IDENTIFIER"))
+            assertEquals("widget-profile", extension.string("PROVISIONING_PROFILE_SPECIFIER"))
+            for (key in
+                listOf(
+                    "MARKETING_VERSION",
+                    "CURRENT_PROJECT_VERSION",
+                    "DEVELOPMENT_TEAM",
+                    "CODE_SIGN_STYLE",
+                    "CODE_SIGN_IDENTITY",
+                )) assertEquals(release[key], extension[key], key)
             val debug = settings("iosApp", "Debug", "macosx")
             assertEquals("Automatic", debug.string("CODE_SIGN_STYLE"))
             assertEquals("Apple Development", debug.string("CODE_SIGN_IDENTITY"))
@@ -90,7 +112,7 @@ object XcodeProjectProbe {
         assertContentEquals(original, project.readBytes())
         assertFalse(directory.resolve("project.pbxproj").exists())
         println(
-            "PASS: Xcode readback of iOS Release, macOS Debug and unrelated target; exact source restored. No signing/archive/UI execution."
+            "PASS: Xcode readback of app and widget Release, macOS Debug and unrelated target; exact source restored. No signing/archive/UI execution."
         )
     }
 }

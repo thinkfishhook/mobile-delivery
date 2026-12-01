@@ -86,6 +86,40 @@ receipt token and rerun deployment or let maintenance repair the tag. Preserve
 tool-generated receipt tags and preparation refs. Legacy callers can use the retry
 command printed in their run summary.
 
+### Signing an embedded WidgetKit extension
+
+List each embedded app extension in the host's `ios` object in
+`.github/delivery.json`. Use its Xcode target name and explicit bundle ID.
+The host and extension targets must belong to the configured project and the
+archive scheme must embed the extension in the host's `PlugIns` directory.
+
+```json
+"embedded_targets": [
+  { "target": "WidgetExtension", "bundle_id": "com.example.WidgetHost.Widget" }
+]
+```
+
+Keep using `IOS_PROFILE_BASE64` for the host. For each extension, create a manual
+App Store profile for its own bundle ID with the same Apple Distribution identity.
+Store the base64 value as a separate secret in the caller's `ios-delivery` environment.
+
+```sh
+base64 < Widget.mobileprovision | tr -d '\n' | gh secret set IOS_WIDGET_PROFILE_BASE64 --env ios-delivery
+```
+
+Add the following input under `with:` on the CI, TestFlight Deploy, and maintenance
+actions (or the legacy TestFlight action). Use an action revision containing this
+feature. Add one JSON property per extension.
+
+```yaml
+embedded-profiles: |
+  {"com.example.WidgetHost.Widget":"${{ secrets.IOS_WIDGET_PROFILE_BASE64 }}"}
+```
+
+Run `gh workflow run maintenance.yml -f operation=verify-signing` to validate the
+profiles and identity. To verify archive and export with an existing identity, use
+the [local archive command with an extension profile](docs/local-archive.md#apps-with-embedded-extensions).
+
 ## Enable the App Store
 
 Ship the app's first release manually in App Store Connect so automation has approved
