@@ -2,8 +2,8 @@ package delivery
 
 import kotlinx.serialization.json.*
 
-private val appleSecrets = setOf("ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_PRIVATE_KEY")
-private val signingSecrets =
+internal val appleSecrets = setOf("ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_PRIVATE_KEY")
+internal val signingSecrets =
     setOf("IOS_DISTRIBUTION_P12_BASE64", "IOS_DISTRIBUTION_P12_PASSWORD", "IOS_PROFILE_BASE64")
 private val toolModes =
     setOf(
@@ -101,7 +101,11 @@ internal fun workflowProblems(
             val present =
                 if (secret in buildEnvironment) !env[secret].isNullOrBlank()
                 else (presence[secret] as? JsonPrimitive)?.booleanOrNull == true
-            if (!present) problems += "ios-delivery environment secret $secret is missing"
+            if (!present)
+                problems +=
+                    if (secret in buildEnvironment)
+                        "App build environment value $secret is missing; bind it on the caller step."
+                    else missingSecret(secret)
         }
     }
     return problems

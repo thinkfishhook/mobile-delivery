@@ -4,7 +4,25 @@ import java.nio.file.Path
 
 // Messages contain only secret names and owner repair commands, never decoder/provider output.
 internal class CredentialProblem(val secret: String, description: String, fix: String) :
-    IllegalArgumentException("$description\n$fix")
+    IllegalArgumentException("$description\n${credentialRepair(fix)}")
+
+// Actions exposes resolved values without telling the engine where each secret was stored.
+private fun credentialRepair(fix: String): String {
+    val environment = "--env $DELIVERY_ENVIRONMENT"
+    val repositoryCommands =
+        fix.lineSequence()
+            .filter { environment in it }
+            .map {
+                it.replace(environment, "--repo OWNER/REPO")
+            }
+            .toList()
+    if (repositoryCommands.isEmpty()) return fix
+    return "$fix\nFor repository-scoped secrets, use:\n" + repositoryCommands.joinToString("\n")
+}
+
+internal fun missingSecret(name: String) =
+    "GitHub secret $name is missing. Bind the named action input and set the secret with " +
+        "gh secret set $name --repo OWNER/REPO (add --env $DELIVERY_ENVIRONMENT for environment secrets)."
 
 internal fun reportCredentialProblem(
     problem: CredentialProblem,
@@ -110,6 +128,6 @@ internal fun receiptCredentialProblem(
     return CredentialProblem(
         "IOS_RECEIPT_TOKEN",
         "Receipts weren't written: $description",
-        "gh secret set IOS_RECEIPT_TOKEN --env ios-delivery (Contents and Workflows read/write on this repository)",
+        "Grant Contents and Workflows read/write on this repository, then run:\ngh secret set IOS_RECEIPT_TOKEN --env ios-delivery",
     )
 }

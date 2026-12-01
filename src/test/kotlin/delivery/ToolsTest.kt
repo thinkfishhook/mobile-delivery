@@ -1,9 +1,64 @@
 package delivery
 
+import kotlin.io.path.*
 import kotlin.test.*
 import org.junit.Test
 
 class ToolsTest {
+    @Test
+    fun `bootstrap defaults to environment secrets and writes repository secrets only on explicit selection`() =
+        temp { root ->
+            val key = root.resolve("key.p8").apply { writeText("synthetic PRIVATE KEY") }
+            val asc =
+                root.resolve("asc.json").apply {
+                    writeText(
+                        """{"key_id":"fake-key","issuer_id":"fake-issuer","private_key_path":"$key"}"""
+                    )
+                }
+            val args =
+                listOf(
+                    "--asc-config",
+                    asc.toString(),
+                    "--p12",
+                    key.toString(),
+                    "--p12-password-file",
+                    key.toString(),
+                    "--profile",
+                    key.toString(),
+                )
+            for (scope in listOf(null, "environment", "repository")) {
+                val commands = RecordingCommands().apply { response(neutralProfileXml) }
+                bootstrap(
+                    args + scope?.let { listOf("--secret-scope", it) }.orEmpty(),
+                    config,
+                    commands,
+                    mapOf("GITHUB_REPOSITORY" to "owner/app"),
+                )
+                val writes = commands.calls.filter { it.args.first() == "gh" }
+                assertEquals(6, writes.size)
+                for (call in writes) {
+                    assertEquals(listOf("gh", "secret", "set"), call.args.take(3))
+                    assertEquals(
+                        listOf("--repo", "owner/app") +
+                            (if (scope == "repository") emptyList()
+                            else listOf("--env", "ios-delivery")),
+                        call.args.drop(4),
+                    )
+                    assertFalse(call.input.isNullOrEmpty())
+                }
+            }
+            val commands = RecordingCommands()
+            assertFailsWith<IllegalArgumentException> {
+                bootstrap(
+                    args + listOf("--secret-scope", "organisation"),
+                    config,
+                    commands,
+                    emptyMap(),
+                )
+            }
+            assertTrue(commands.calls.isEmpty())
+        }
+
     @Test
     fun `bootstrap rejects a retired app environment file before reading files or writing secrets`() {
         val commands = RecordingCommands()

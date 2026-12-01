@@ -42,7 +42,7 @@ private constructor(
                     "IOS_DISTRIBUTION_P12_PASSWORD",
                     "IOS_PROFILE_BASE64",
                 )
-            names.forEach { require(!env[it].isNullOrBlank()) { "Missing GitHub secret $it" } }
+            names.forEach { require(!env[it].isNullOrBlank()) { missingSecret(it) } }
             val p12 =
                 try {
                     Base64.getDecoder().decode(env.getValue(names[0]))

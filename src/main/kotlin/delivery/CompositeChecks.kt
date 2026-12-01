@@ -198,7 +198,13 @@ internal class CompositeChecks {
     }
 
     // Validate the caller, rather than maintaining a second copy of the permission contract.
-    fun validateCaller(root: Path, file: String, job: String, action: String) {
+    fun validateCaller(
+        root: Path,
+        file: String,
+        job: String,
+        action: String,
+        repository: String = "thinkfishhook/mobile-delivery",
+    ) {
         val mode =
             mapOf(
                     "verify" to "verify",
@@ -216,6 +222,7 @@ internal class CompositeChecks {
                     "GITHUB_WORKFLOW_REF" to
                         "local/repository/.github/workflows/$file@refs/heads/trunk",
                     "GITHUB_JOB" to job,
+                    "DELIVERY_ACTION_REPOSITORY" to repository,
                     "DELIVERY_VALIDATION_MODE" to mode,
                 )
             )

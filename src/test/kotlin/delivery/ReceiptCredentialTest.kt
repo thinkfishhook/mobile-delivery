@@ -159,6 +159,7 @@ class ReceiptCredentialTest {
             if (expiry != null) assertContains(problem.message!!, "expired on $expiry")
             else assertFalse(problem.message!!.contains("expired on"))
             assertContains(problem.message!!, "gh secret set IOS_RECEIPT_TOKEN --env ios-delivery")
+            assertContains(problem.message!!, "gh secret set IOS_RECEIPT_TOKEN --repo OWNER/REPO")
             assertContains(problem.message!!, "Contents and Workflows read/write")
         }
     }
