@@ -38,7 +38,9 @@ internal val neutralProfileXml: String
 
 internal val profileFix =
     "Renew it in Apple Developer → Profiles, then run:\n" +
-        "base64 < App.mobileprovision | tr -d '\\n' | gh secret set IOS_PROFILE_BASE64 --env ios-delivery"
+        "base64 < App.mobileprovision | tr -d '\\n' | gh secret set IOS_PROFILE_BASE64 --env ios-delivery" +
+        "\nFor repository-scoped secrets, use:\n" +
+        "base64 < App.mobileprovision | tr -d '\\n' | gh secret set IOS_PROFILE_BASE64 --repo OWNER/REPO"
 
 internal fun invalidProfileFixtures(): List<Pair<String, String>> =
     listOf(

@@ -67,10 +67,10 @@ class AscCredentialTest {
                     "App Store Connect rejected the API key in ASC_KEY_ID / ASC_ISSUER_ID / ASC_PRIVATE_KEY (revoked, wrong issuer, or wrong key)",
             )
             assertContains(problem.message!!, "App Store Connect → Users and Access → Integrations")
-            for (secret in listOf("ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_PRIVATE_KEY")) assertContains(
-                problem.message!!,
-                "gh secret set $secret --env ios-delivery",
-            )
+            for (secret in listOf("ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_PRIVATE_KEY")) {
+                assertContains(problem.message!!, "gh secret set $secret --env ios-delivery")
+                assertContains(problem.message!!, "gh secret set $secret --repo OWNER/REPO")
+            }
             assertFalse(problem.toString().contains("sensitive"))
             assertNull(problem.cause)
         }

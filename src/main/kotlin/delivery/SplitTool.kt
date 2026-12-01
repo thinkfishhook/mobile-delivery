@@ -20,6 +20,11 @@ class SplitTool(
         val modes = setOf("selectSplit", "verifySource", "preparePackage", "deployPackage")
     }
 
+    private fun requirePhaseSecrets(names: Set<String>) {
+        val missing = names.filter { env[it].isNullOrBlank() }
+        require(missing.isEmpty()) { missing.joinToString("\n", transform = ::missingSecret) }
+    }
+
     fun run(mode: String) {
         val github = GitHub(env.getValue("GITHUB_REPOSITORY"), commands, env)
         val branch =
@@ -123,6 +128,7 @@ class SplitTool(
                     "Delivery disabled; no signed package prepared"
                 }
                 require(isCi || !automatic) { "Automatic deployment must never rebuild a package" }
+                requirePhaseSecrets(appleSecrets)
                 val result = service.prepare(request, root)
                 val manifest =
                     requireNotNull(result.record.manifest) {
@@ -152,6 +158,7 @@ class SplitTool(
                 require(!isCi && env["IOS_DELIVERY_ENABLED"] == "true") {
                     "CI cannot upload; deployment must be enabled"
                 }
+                requirePhaseSecrets(appleSecrets + "IOS_RECEIPT_TOKEN")
                 val record =
                     requireNotNull(
                         store.read().records.singleOrNull { it.preparation.id == request.id }

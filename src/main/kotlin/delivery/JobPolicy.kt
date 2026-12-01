@@ -37,6 +37,20 @@ class JobPolicy(private val env: Map<String, String>) {
             requireNotNull((document["jobs"] as? Map<*, *>)?.get(jobName) as? Map<*, *>) {
                 "$caller: caller job is missing; add jobs: { $jobName: { ... } }"
             }
+        if (job["environment"] == null) {
+            val repository = env["DELIVERY_ACTION_REPOSITORY"] ?: "thinkfishhook/mobile-delivery"
+            for (step in workflowSteps(job)) {
+                val uses = step["uses"]?.toString() ?: continue
+                if (uses.startsWith("$repository/"))
+                    validateRepositoryDelivery(
+                        uses.removePrefix("$repository/").substringBefore('@'),
+                        document,
+                        job,
+                        step,
+                        env,
+                    )
+            }
+        }
         if (mode in setOf("ci", "deploy")) validateSplitWorkflow(document, job, mode!!)
         val group = if (mode == "rollout") "ios-rollout" else "ios-delivery"
         val lock = "concurrency: { group: $group, queue: max, cancel-in-progress: false }"

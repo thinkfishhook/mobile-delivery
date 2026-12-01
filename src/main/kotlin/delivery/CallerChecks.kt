@@ -66,9 +66,34 @@ class CallerChecks {
                         "report-failure" -> validateReportingJob(document, name.toString())
                         else ->
                             CompositeChecks()
-                                .validateCaller(root, path.name, name.toString(), "./$action")
+                                .validateCaller(
+                                    root,
+                                    path.name,
+                                    name.toString(),
+                                    "./$action",
+                                    repository,
+                                )
                     }
                     if (action in setOf("verify", "select-xcode")) {
+                        val on = document["on"] ?: document[true]
+                        val events =
+                            when (on) {
+                                is Map<*, *> -> on.keys
+                                is List<*> -> on
+                                else -> listOf(on)
+                            }
+                        if (events.any { it in setOf("pull_request", "pull_request_target") }) {
+                            val credentials =
+                                appleSecrets +
+                                    signingSecrets +
+                                    "IOS_RECEIPT_TOKEN" +
+                                    EMBEDDED_PROFILES
+                            require(
+                                secretReferences(document.toString()).none { it in credentials }
+                            ) {
+                                "${path.name}: keep deployment secrets out of the PR workflow"
+                            }
+                        }
                         require(
                             secretReferences(job.toString()).all { it in buildNames } &&
                                 !Regex("github[.]token|GH_TOKEN|IOS_RECEIPT_TOKEN")

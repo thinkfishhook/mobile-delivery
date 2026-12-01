@@ -120,7 +120,7 @@ class WorkflowValidationTest {
                 listOf(
                     ".github/delivery.json: app_id",
                     "caller with: branch",
-                    "ios-delivery environment secret ASC_KEY_ID",
+                    "gh secret set ASC_KEY_ID --repo OWNER/REPO",
                     "repository or environment variable IOS_DELIVERY_ENABLED",
                 )) assertContains(failure.message.orEmpty(), problem)
             assertFalse(failure.message.orEmpty().contains("never-print-this-value"))

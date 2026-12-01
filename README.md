@@ -5,6 +5,11 @@ and managing App Store releases. Each app owns its runners, credentials and work
 
 ## Quick start
 
+For private repositories on GitHub Free, follow the
+[repository-scoped credential setup](docs/private-repository-secrets.md) for the
+caller changes, secret commands and preflight sequence. The steps below use the
+default environment-scoped setup.
+
 1. Review and copy the appropriate `.github` overlay into the app repository.
    Use [quickstart](examples/quickstart/.github) for marked templates, or start with
    the complete [Xcode](examples/xcode/.github) or [Kotlin Multiplatform](examples/kmp/.github)

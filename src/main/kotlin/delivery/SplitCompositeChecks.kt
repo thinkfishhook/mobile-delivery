@@ -191,7 +191,12 @@ internal fun validateSplitWorkflow(document: Map<*, *>, job: Map<*, *>, role: St
         }
         require(
             job["needs"] == null &&
-                !Regex("github\\.ref|GITHUB_REF").containsMatchIn(job["if"].toString())
+                (!Regex("github\\.ref|GITHUB_REF").containsMatchIn(job["if"].toString()) ||
+                    (job["environment"] == null &&
+                        workflowSteps(job).any { step ->
+                            val branch = (step["with"] as? Map<*, *>)?.get("branch") as? String
+                            branch != null && jobCondition(job) == repositoryDeployGuard(branch)
+                        }))
         ) {
             "Manual branch dispatch cannot depend on CI/review or a main-only guard"
         }

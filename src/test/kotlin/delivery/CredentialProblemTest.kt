@@ -94,7 +94,11 @@ class CredentialProblemTest {
                 } else {
                     "base64 < distribution.p12 | tr -d '\\n' | gh secret set IOS_DISTRIBUTION_P12_BASE64 --env ios-delivery"
                 }
-            assertEquals("$expected\n$fix", failure.message)
+            assertEquals(
+                "$expected\n$fix\nFor repository-scoped secrets, use:\n" +
+                    fix.replace("--env ios-delivery", "--repo OWNER/REPO"),
+                failure.message,
+            )
             assertFalse(failure.toString().contains(password))
             assertFalse(failure.toString().contains(encoded))
             assertTrue(commands.calls.isEmpty())
@@ -137,7 +141,11 @@ class CredentialProblemTest {
                             root,
                         )
                     }
-                assertEquals(expected, failure.message)
+                assertTrue(failure.message.orEmpty().startsWith(expected))
+                assertContains(
+                    failure.message.orEmpty(),
+                    "gh secret set IOS_DISTRIBUTION_P12_BASE64 --repo OWNER/REPO",
+                )
                 assertTrue(commands.calls.isEmpty())
                 assertFalse(failure.toString().contains(encoded))
                 assertFalse(failure.toString().contains(p12Password))
@@ -237,10 +245,8 @@ class CredentialProblemTest {
                     assertFailsWith<CredentialProblem> {
                         runTask(arrayOf("verifySigning"), root, env, commands)
                     }
-                assertEquals(
-                    expected,
-                    failure.message,
-                )
+                assertTrue(failure.message.orEmpty().startsWith(expected))
+                assertContains(failure.message.orEmpty(), "gh secret set $secret --repo OWNER/REPO")
                 // Force a changed status block so the second observation exercises PATCH.
                 if (it == 0)
                     issue =
@@ -265,7 +271,8 @@ class CredentialProblemTest {
             )
         assertEquals("failed", report.runHealth)
         assertTrue(report.repairErrors.isEmpty())
-        assertEquals(expected, report.actionNeeded.single())
+        assertTrue(report.actionNeeded.single().startsWith(expected))
+        assertContains(report.actionNeeded.single(), "gh secret set $secret --repo OWNER/REPO")
         assertContains(output.toString(), "::error")
         assertContains(summary.readText(), secret)
         val allOutput =

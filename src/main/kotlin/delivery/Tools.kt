@@ -65,7 +65,7 @@ fun installAsc(toolchain: Toolchain, commands: Commands, env: Map<String, String
     Path.of(env.getValue("GITHUB_PATH")).appendText("$destination\n")
 }
 
-// Explicit provisioning command retained for operators; never called by tests or CI.
+// Explicit provisioning command retained for operators; never run automatically by delivery jobs.
 fun bootstrap(
     args: List<String>,
     config: DeliveryConfig,
@@ -74,10 +74,22 @@ fun bootstrap(
 ) {
     val required = setOf("--asc-config", "--p12", "--p12-password-file", "--profile")
     val flags = args.chunked(2).map { it[0] }
-    require(args.size % 2 == 0 && flags.size == flags.toSet().size && flags.toSet() == required) {
-        "Supply --asc-config, --p12, --p12-password-file and --profile (one argument per line)"
+    require(
+        args.size % 2 == 0 &&
+            flags.size == flags.toSet().size &&
+            flags.toSet() - "--secret-scope" == required
+    ) {
+        "Supply --asc-config, --p12, --p12-password-file and --profile, with optional --secret-scope environment|repository"
     }
-    val paths = args.chunked(2).associate { it[0] to Path.of(it[1]) }
+    val options = args.chunked(2).associate { (name, value) -> name to value }
+    val scope =
+        when (options["--secret-scope"] ?: "environment") {
+            "environment" -> listOf("--env", DELIVERY_ENVIRONMENT)
+            "repository" -> emptyList()
+            else ->
+                throw IllegalArgumentException("--secret-scope must be environment or repository")
+        }
+    val paths = options.filterKeys { it in required }.mapValues { Path.of(it.value) }
     val document = json.parseToJsonElement(paths.getValue("--asc-config").readText()).jsonObject
     val selected =
         document["keys"]
@@ -126,7 +138,7 @@ fun bootstrap(
                 .trim()
     values.forEach { (name, value) ->
         commands.run(
-            listOf("gh", "secret", "set", name, "--repo", repo, "--env", DELIVERY_ENVIRONMENT),
+            listOf("gh", "secret", "set", name, "--repo", repo) + scope,
             env = toolEnvironment(env, "GH_TOKEN", "GITHUB_TOKEN"),
             input = value,
         )
