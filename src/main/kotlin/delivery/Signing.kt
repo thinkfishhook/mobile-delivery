@@ -274,19 +274,36 @@ class Signing(
                 "--archive-path",
                 archive.toString(),
             ) + flags.map { "--xcodebuild-flag=$it" }
-        withProject(source, build, identity) {
-            try {
-                commands.run(
-                    command,
-                    cwd = source,
-                    log = output.resolve("archive.log"),
-                    // The app's build values compile into the binary; nothing else is added.
-                    env = appEnvironment(env, config.buildEnvironment),
-                )
-            } catch (error: CommandError) {
-                if (sourceCompilationFailed(output.resolve("archive.log").readText()))
-                    throw ArtifactError("Release compilation failed; see archive.log")
-                throw error
+        withArchiveBuildFiles(
+            source,
+            config.buildFiles,
+            env[BUILD_FILES_INPUT],
+            commands,
+            environment,
+        ) {
+            withProject(source, build, identity) {
+                // App build scripts may print whole or partial file contents. Keep their output
+                // out of retained evidence when the archive has file inputs.
+                val log =
+                    if (config.buildFiles.isEmpty()) output.resolve("archive.log")
+                    else Path.of("/dev/null")
+                try {
+                    commands.run(
+                        command,
+                        cwd = source,
+                        log = log,
+                        env = appEnvironment(env, config.buildEnvironment),
+                    )
+                } catch (error: CommandError) {
+                    if (config.buildFiles.isNotEmpty())
+                        throw CommandError(
+                            "Archive failed with build files enabled (exit ${error.exit}); build output was suppressed",
+                            error.exit,
+                        )
+                    if (sourceCompilationFailed(log.readText()))
+                        throw ArtifactError("Release compilation failed; see archive.log")
+                    throw error
+                }
             }
         }
         if (config.ios.embeddedTargets.isNotEmpty()) {

@@ -5,6 +5,7 @@ import java.time.Clock
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.io.path.*
+import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -90,6 +91,10 @@ data class DeliveryConfig(
     // Android SDK packages installed before verification (Kotlin Multiplatform apps).
     @SerialName("android_packages") val androidPackages: List<String> = emptyList(),
     @SerialName("build_environment") val buildEnvironment: List<String> = emptyList(),
+    // Keep existing verification receipt hashes stable for callers without build files.
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("build_files")
+    val buildFiles: List<ArchiveBuildFile> = emptyList(),
     // Optional public literals specific to this app's executable, never tool-owned SDK keys.
     @SerialName("binary_checks") val binaryChecks: BinaryChecks = BinaryChecks(),
     @SerialName("build_numbering")
@@ -116,6 +121,12 @@ data class DeliveryConfig(
             }
         }
         requireBuildEnvironmentNames(buildEnvironment)
+        require(buildFiles.none { it.input in buildEnvironment }) {
+            "build_files inputs must be separate from build_environment"
+        }
+        require(buildFiles.distinctBy { it.path.lowercase() }.size == buildFiles.size) {
+            "Duplicate build_files destination"
+        }
         require(verification.commands.isNotEmpty() && verification.commands.none { it.isEmpty() }) {
             "verification.commands needs at least one non-empty command"
         }

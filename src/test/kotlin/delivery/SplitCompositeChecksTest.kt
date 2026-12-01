@@ -38,6 +38,44 @@ class SplitCompositeChecksTest {
     }
 
     @Test
+    fun `CI and manual deployment bind file payloads exclusively in archive preparation`() =
+        temp { root ->
+            val repository = Path.of(System.getProperty("delivery.root"))
+            for (action in listOf("ci", "testflight-deploy")) {
+                val dest = root.resolve("$action/action.yml")
+                dest.parent.createDirectories()
+                repository.resolve("$action/action.yml").copyTo(dest)
+            }
+            for ((action, forbidden) in
+                listOf("ci" to "verifySource", "testflight-deploy" to "deployPackage")) {
+                val dest = root.resolve("$action/action.yml")
+                val original = dest.readText()
+                val binding = "DELIVERY_BUILD_FILES: \${{ inputs.build-files }}"
+                assertContains(original, binding)
+                assertEquals(1, original.lines().count { it.trim() == binding })
+                val steps = workflowSteps(yamlMapping(workflowDocument(original)["runs"]))
+                assertEquals(
+                    "\${{ inputs.build-files }}",
+                    yamlMapping(
+                        steps.single { it["run"] == "mobile-delivery preparePackage" }["env"]
+                    )[BUILD_FILES_INPUT],
+                )
+                val run = "      run: mobile-delivery $forbidden"
+                val envStart = if (action == "ci") "      env:\n" else ""
+                dest.writeText(original.replace(run, "${envStart}        $binding\n$run"))
+                val failure =
+                    assertFailsWith<IllegalArgumentException> {
+                        SplitCompositeChecks().validate(root)
+                    }
+                assertContains(
+                    failure.message.orEmpty(),
+                    if (action == "ci") "Verification cannot receive" else "build-files escaped",
+                )
+                dest.writeText(original)
+            }
+        }
+
+    @Test
     fun `deployment caller rejects manual artifact inputs main-only guards and review dependency`() {
         val valid =
             """
