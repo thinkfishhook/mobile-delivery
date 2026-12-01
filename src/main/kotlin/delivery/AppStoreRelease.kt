@@ -89,6 +89,8 @@ class AppStoreRelease(
                         }
                         .keys,
                 preparations = expected,
+                internalOnlyNumbers =
+                    reserved.filterValues { it.manifest?.testFlightInternalOnly == true }.keys,
             )
         val targets by lazy {
             val selection = Selection(current, eligibilityRules(current))
@@ -118,6 +120,7 @@ class AppStoreRelease(
             current.submissions,
             current.unqualifiedReceipts,
             current.preparations,
+            current.internalOnlyNumbers,
         )
     }
 

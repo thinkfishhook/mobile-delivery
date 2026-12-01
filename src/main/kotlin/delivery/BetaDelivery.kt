@@ -305,6 +305,7 @@ class BetaDelivery(
             "Reserved packages require the split preparation/deployment contract, not the legacy all-in-one caller"
         }
         require(manifest.sha == sha) { "The retained build belongs to ${manifest.sha}" }
+        manifest.requireExportMode(config)
         return publishRetained(retainedPackage, destination)
     }
 
@@ -316,9 +317,10 @@ class BetaDelivery(
         beforeUpload: () -> Unit,
     ): Receipt {
         val manifest = requireNotNull(record.manifest) { "No sealed package" }
+        manifest.requireExportMode(config)
         val known =
             apple.testFlightBuilds().any { it.number == manifest.number.value } ||
-                apple.uploads().any { it.number == manifest.number.value }
+                apple.uploads().any { it.number == manifest.number.value && !it.awaitingFile }
         // Processing/distribution recovery needs no retained IPA and must survive expiry or
         // integration-branch movement. New-upload admission applies only before an actual upload.
         val retained =
@@ -343,15 +345,14 @@ class BetaDelivery(
         val manifest = retainedPackage.manifest
         val sha = manifest.sha
         val facts = facts()
-        val listed =
-            (facts.uploads.filter { it.number == manifest.number.value }.map { it.version } +
-                    facts.builds.filter { it.number == manifest.number.value }.map { it.version })
-                .toSet()
+        val uploads = facts.uploads.filter { it.number == manifest.number.value }
+        val builds = facts.builds.filter { it.number == manifest.number.value }
+        val listed = (uploads.map { it.version } + builds.map { it.version }).toSet()
         // Numbers are never reused: Apple holding this one under another version is a stop.
         require(listed.all { it == manifest.version.value }) {
             "Apple already has ${manifest.number} under ${(listed - manifest.version.value).joinToString()}; ${manifest.version}/${manifest.number} is not uploaded"
         }
-        if (listed.isEmpty()) {
+        if (builds.isEmpty() && uploads.all { it.awaitingFile }) {
             beforeUpload()
             requireUploadCooldownElapsed(facts.uploads)
             try {
@@ -392,6 +393,14 @@ class BetaDelivery(
             }
         require(!remote.expired && remote.processingState !in setOf("FAILED", "INVALID")) {
             "Apple marked $version/$number invalid; an explicit retry takes a new build number"
+        }
+        if (manifest?.testFlightInternalOnly ?: config.testFlightInternalOnly) {
+            requireInternalAudience(version, number, remote.audience)
+        }
+        if (manifest == null && !config.testFlightInternalOnly) {
+            require(remote.audience != INTERNAL_ONLY_AUDIENCE) {
+                "Apple reports TestFlight Internal Only for $version/$number. Restore testflight_internal_only=true to resume it."
+            }
         }
         val notes = testerNotes(config, sha)
         try {

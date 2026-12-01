@@ -239,6 +239,7 @@ class Signing(
                 symbolsAbsentReason =
                     if (files.symbols == null) "Archive contained no dSYMs" else null,
                 preparation = build.preparation,
+                testFlightInternalOnly = config.testFlightInternalOnly,
             )
         writeArchiveEvidence(output, build)
         output.resolve(files.ipa.name)
@@ -315,6 +316,7 @@ class Signing(
         options.writeText(
             buildJsonObject {
                 put("method", "app-store-connect")
+                if (config.testFlightInternalOnly) put("testFlightInternalTestingOnly", true)
                 put("destination", "export")
                 put("signingStyle", "manual")
                 put("teamID", config.teamId)

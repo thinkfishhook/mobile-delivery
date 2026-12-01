@@ -106,6 +106,7 @@ class Asc(
                 row.string("id"),
                 attrs.string("processingState"),
                 attrs["expired"]?.jsonPrimitive?.boolean ?: false,
+                attrs["buildAudienceType"]?.jsonPrimitive?.contentOrNull,
             )
         }
     }
@@ -261,6 +262,7 @@ class Asc(
                 attrs.string("processingState"),
                 attrs["expired"]?.jsonPrimitive?.boolean ?: false,
                 attrs["uploadedDate"]?.jsonPrimitive?.contentOrNull,
+                attrs["buildAudienceType"]?.jsonPrimitive?.contentOrNull,
             )
         }
     }

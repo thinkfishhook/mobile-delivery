@@ -2,6 +2,7 @@ package delivery
 
 import java.nio.file.Path
 import kotlin.io.path.*
+import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
@@ -20,6 +21,7 @@ data class ArtifactManifest(
     val symbolsAbsentReason: String? = null,
     val storageWorkflow: String? = null,
     val preparation: Preparation? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val testFlightInternalOnly: Boolean = false,
 ) {
     init {
         require(schema in 1..2) { "$artifactName manifest: expected schema 1 or 2; found $schema" }
@@ -65,6 +67,13 @@ data class ArtifactManifest(
         }
         require(symbolsAbsentReason == null || symbolsAbsentReason.isNotBlank()) {
             "Expected an explicit symbols absence reason"
+        }
+    }
+
+    fun requireExportMode(config: DeliveryConfig) {
+        require(testFlightInternalOnly == config.testFlightInternalOnly) {
+            "Sealed build $version/$number has testflight_internal_only=$testFlightInternalOnly. " +
+                "Restore that setting to resume this package, or prepare a new build for a different audience."
         }
     }
 

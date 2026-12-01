@@ -78,6 +78,7 @@ class SplitDelivery(
             root.resolve("build/retained-package").resolve(preparation.id).createDirectories()
         val existing = store.read().records.single { it.preparation.id == preparation.id }
         if (existing.manifest != null) {
+            existing.manifest.requireExportMode(config)
             recover(existing, directory)
             return PreparedResult(existing, directory, false)
         }

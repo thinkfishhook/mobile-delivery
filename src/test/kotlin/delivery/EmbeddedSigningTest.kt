@@ -169,7 +169,8 @@ class EmbeddedSigningTest {
                             )
                         }
                     }
-                val signing = Signing(host, commands, emptyMap())
+                val signing =
+                    Signing(host.copy(testFlightInternalOnly = hierarchical), commands, emptyMap())
                 val delivery = build
                 if (scenario in setOf("legacy", "hierarchical")) {
                     signing.archiveWithIdentity(root, output, delivery, identity)
@@ -257,6 +258,10 @@ class EmbeddedSigningTest {
     private fun export(output: Path, scenario: String) {
         val options =
             json.parseToJsonElement(output.resolve("ExportOptions.plist").readText()).jsonObject
+        assertEquals(
+            if (scenario == "hierarchical") JsonPrimitive(true) else null,
+            options["testFlightInternalTestingOnly"],
+        )
         assertEquals(
             identity.profiles(host),
             options.getValue("provisioningProfiles").jsonObject.mapValues {

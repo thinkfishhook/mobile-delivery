@@ -6,6 +6,52 @@ import org.junit.Test
 
 class SplitPublisherTest {
     @Test
+    fun `an Apple upload record created by export still needs the sealed internal only IPA`() =
+        temp { root ->
+            val world = World(root)
+            val preparation =
+                Preparation(
+                    preparationRequest(),
+                    MarketingVersion("26.09.01"),
+                    BuildNumber("234.1.1"),
+                )
+            val bytes = preparedIpa(preparation)
+            val manifest = preparedManifest(preparation, bytes).copy(testFlightInternalOnly = true)
+            val record = PreparationRecord(preparation, manifest)
+            world.apple.uploads +=
+                AppleUpload(manifest.version.value, manifest.number.value, "AWAITING_UPLOAD")
+            world.apple.interrupt = { phase ->
+                if (phase == "after-upload")
+                    world.apple.builds.replaceAll { it.copy(audience = INTERNAL_ONLY_AUDIENCE) }
+            }
+            var downloads = 0
+            fun publish() =
+                world
+                    .beta(config = config.copy(testFlightInternalOnly = true))
+                    .publishPrepared(
+                        record,
+                        root,
+                        { expected, directory ->
+                            downloads++
+                            assertEquals(record, expected)
+                            val ipa = directory.resolve(manifest.ipa.name)
+                            ipa.writeBytes(bytes)
+                            directory
+                                .resolve("manifest.json")
+                                .writeText(
+                                    json.encodeToString(ArtifactManifest.serializer(), manifest)
+                                )
+                            RetainedPackage(ipa, manifest)
+                        },
+                        {},
+                    )
+            assertEquals(manifest.ipa.sha256, publish().ipaSha256)
+            assertEquals(manifest.ipa.sha256, publish().ipaSha256)
+            assertEquals(listOf(manifest.number.value), world.apple.uploadedNumbers)
+            assertEquals(1, downloads)
+        }
+
+    @Test
     fun `automatic handoff uploads prepared bytes once and recovers a failed receipt write`() =
         temp { root ->
             val world = World(root)
@@ -100,6 +146,55 @@ class SplitPublisherTest {
             manifest.copy(workflow = "${preparation.workflow}/attempts/3").producingAttempt,
         )
     }
+
+    @Test
+    fun `recovery checks the sealed export and Apple audience before distribution`() =
+        temp { root ->
+            val world = World(root)
+            val preparation =
+                Preparation(
+                    preparationRequest(),
+                    MarketingVersion("26.09.01"),
+                    BuildNumber("234.1.1"),
+                )
+            val record =
+                PreparationRecord(
+                    preparation,
+                    preparedManifest(preparation).copy(testFlightInternalOnly = true),
+                )
+            fun recover(enabled: Boolean) =
+                world
+                    .beta(config = config.copy(testFlightInternalOnly = enabled))
+                    .publishPrepared(
+                        record,
+                        root,
+                        { _, _ -> error("unexpected download") },
+                        { error("unexpected upload") },
+                    )
+            assertContains(
+                assertFails { recover(false) }.message.orEmpty(),
+                "testflight_internal_only=true",
+            )
+            assertTrue(world.apple.reads.isEmpty())
+            val build =
+                TestFlightBuild(
+                    "existing",
+                    preparation.version.value,
+                    preparation.number.value,
+                    "VALID",
+                    false,
+                    audience = APP_STORE_AUDIENCE,
+                )
+            world.apple.builds += build
+            assertContains(
+                assertFails { recover(true) }.message.orEmpty(),
+                "Apple has not confirmed",
+            )
+            assertTrue(world.apple.calls.isEmpty())
+            world.apple.builds[0] = build.copy(audience = INTERNAL_ONLY_AUDIENCE)
+            assertEquals(record.manifest!!.ipa.sha256, recover(true).ipaSha256)
+            assertTrue(world.apple.uploadedNumbers.isEmpty())
+        }
 
     @Test
     fun `already uploaded package resumes processing without expired artifact or obsolete-source cancellation`() =

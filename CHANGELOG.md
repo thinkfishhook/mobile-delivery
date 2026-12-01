@@ -5,6 +5,17 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Set `testflight_internal_only` to `true` to restrict CI and manual TestFlight
+  builds to internal testers at export. Reruns preserve the sealed IPA and App
+  Store promotion skips restricted builds. The default export remains eligible
+  for public distribution.
+- On 2026-12-01, Xcode 27.2 exported a signed Drippy fixture and its widget
+  as version `26.12.01`, build `9.1`. After upload, App Store Connect reported
+  `processingState=VALID` and `buildAudienceType=INTERNAL_ONLY`. Apple restricts
+  this audience to internal testing. [Apple’s build audience definitions](https://developer.apple.com/documentation/appstoreconnectapi/buildaudiencetype)
+
 ## [1.2.0] - 2026-11-28
 
 ### Added

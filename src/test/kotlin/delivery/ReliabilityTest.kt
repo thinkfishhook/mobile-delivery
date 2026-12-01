@@ -404,7 +404,15 @@ class ReliabilityTest {
             }
             val apple =
                 FakeApple().apply {
-                    builds += TestFlightBuild("candidate", "26.09.01", "236.1", "VALID", false)
+                    builds +=
+                        TestFlightBuild(
+                            "candidate",
+                            "26.09.01",
+                            "236.1",
+                            "VALID",
+                            false,
+                            audience = APP_STORE_AUDIENCE,
+                        )
                 }
             val source = FakeSource().apply { shas = listOf("held", "candidate") }
             val release =

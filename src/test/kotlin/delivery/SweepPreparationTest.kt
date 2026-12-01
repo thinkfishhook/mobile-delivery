@@ -28,6 +28,25 @@ class SweepPreparationTest {
         }
 
     @Test
+    fun `sweep confirms the restricted audience before repairing an internal only receipt`() =
+        temp { output ->
+            val world = World(output)
+            val preparation = twoComponentPreparation()
+            addTestableBuild(world, preparation)
+            val record =
+                PreparationRecord(
+                    preparation,
+                    preparedManifest(preparation).copy(testFlightInternalOnly = true),
+                )
+            val sweep = world.sweepWithPreparation(record)
+            sweep.run(preparation.request.sha)
+            assertNull(world.tags.read(tag(preparation)))
+            world.apple.builds.replaceAll { it.copy(audience = INTERNAL_ONLY_AUDIENCE) }
+            sweep.run(preparation.request.sha)
+            assertNotNull(world.tags.read(tag(preparation)))
+        }
+
+    @Test
     fun `sweep never repairs an unsealed two-component reservation as a legacy build`() =
         temp { output ->
             val world = World(output)

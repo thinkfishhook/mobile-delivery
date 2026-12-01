@@ -400,7 +400,11 @@ class LocalArchiveTest {
                 """[{"input":"SDK_PLIST","path":"$destination","encoding":"base64"}]"""
             val appConfig =
                 DeliveryConfig.parse(
-                    resource("delivery.json").replaceFirst("{", """{"build_files":$declaration,""")
+                    resource("delivery.json")
+                        .replaceFirst(
+                            "{",
+                            """{"testflight_internal_only":true,"build_files":$declaration,""",
+                        )
                 )
             val f = Fixture(directory, appConfig)
             f.ciSigning = true
@@ -467,6 +471,18 @@ class LocalArchiveTest {
                         original(call)
                     }
                     args.take(3) == listOf("asc", "xcode", "export") -> {
+                        val options =
+                            json
+                                .parseToJsonElement(
+                                    Path.of(args[args.indexOf("--export-options") + 1]).readText()
+                                )
+                                .jsonObject
+                        assertEquals(JsonPrimitive(true), options["testFlightInternalTestingOnly"])
+                        assertEquals(JsonPrimitive("app-store-connect"), options["method"])
+                        assertEquals(
+                            JsonPrimitive(uuid),
+                            options.getValue("provisioningProfiles").jsonObject[appConfig.bundleId],
+                        )
                         val ipa = Path.of(args[args.indexOf("--ipa-path") + 1])
                         ZipOutputStream(ipa.outputStream()).use { zip ->
                             for ((name, bytes) in
@@ -525,6 +541,13 @@ class LocalArchiveTest {
                 if (origin == PackageOrigin.CI_VERIFIED) service.verify(request, f.root)
                 val result = service.prepare(request, f.root)
                 val manifest = result.record.manifest!!
+                assertTrue(manifest.testFlightInternalOnly)
+                assertEquals(
+                    manifest,
+                    json.decodeFromString<ArtifactManifest>(
+                        result.directory.resolve("manifest.json").readText()
+                    ),
+                )
                 assertEquals(sha, manifest.sha)
                 ZipFile(result.directory.resolve(manifest.ipa.name).toFile()).use { zip ->
                     assertEquals(
@@ -568,6 +591,13 @@ class LocalArchiveTest {
                 json.decodeFromString<ArtifactManifest>(
                     f.output.resolve("manifest.json").readText()
                 )
+            assertFalse(manifest.testFlightInternalOnly)
+            assertFalse(
+                "testFlightInternalTestingOnly" in
+                    json
+                        .parseToJsonElement(f.output.resolve("ExportOptions.plist").readText())
+                        .jsonObject
+            )
             assertEquals(build.workflow, manifest.workflow)
             assertEquals(build.sha, manifest.sha)
             assertEquals(build.ipaSha256, manifest.ipa.sha256)

@@ -99,6 +99,9 @@ data class DeliveryConfig(
     @SerialName("binary_checks") val binaryChecks: BinaryChecks = BinaryChecks(),
     @SerialName("build_numbering")
     val buildNumbering: BuildNumbering = BuildNumbering.RESERVATION_SEQUENCE,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("testflight_internal_only")
+    val testFlightInternalOnly: Boolean = false,
     @Transient val toolchain: Toolchain = Toolchain.bundled,
 ) {
     val provisioningTargets
