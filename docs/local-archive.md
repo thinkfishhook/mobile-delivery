@@ -32,7 +32,10 @@ Use trusted source: an Xcode archive executes the project's build phases.
 not use App Store Connect. Other configuration requirements still apply. Standard
 `validate` and every delivery operation continue to reject blank Apple targets.
 Any declared `build_environment` values must be available, just as for the shared archive
-step; deployment credentials are excluded from the build environment.
+step; deployment credentials are excluded from the build environment. For
+`build_files`, supply the same JSON object as the Actions `build-files` input
+in the local engine process's `DELIVERY_BUILD_FILES` environment variable.
+The archive subprocess receives the staged files only.
 
 ## Invocation
 

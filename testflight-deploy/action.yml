@@ -28,6 +28,9 @@ inputs:
   distribution-p12-password:
     description: Signing certificate password.
     required: true
+  build-files:
+    description: JSON object mapping declared build file input names to their encoded values. Used only during archive preparation.
+    required: false
   embedded-profiles:
     description: JSON object mapping declared extension bundle IDs to base64 App Store profiles.
     required: false
@@ -128,6 +131,7 @@ runs:
         ASC_STRICT_AUTH: 'true'
         IOS_DISTRIBUTION_P12_BASE64: ${{ inputs.distribution-p12 }}
         IOS_DISTRIBUTION_P12_PASSWORD: ${{ inputs.distribution-p12-password }}
+        DELIVERY_BUILD_FILES: ${{ inputs.build-files }}
         IOS_EMBEDDED_PROFILES_BASE64: ${{ inputs.embedded-profiles }}
         IOS_PROFILE_BASE64: ${{ inputs.provisioning-profile }}
       run: mobile-delivery preparePackage

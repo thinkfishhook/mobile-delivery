@@ -1,0 +1,167 @@
+package delivery
+
+import java.nio.channels.Channels
+import java.nio.file.DirectoryNotEmptyException
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption.CREATE_NEW
+import java.nio.file.StandardOpenOption.WRITE
+import java.nio.file.attribute.PosixFilePermissions
+import java.util.Base64
+import kotlin.io.path.*
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
+
+internal const val BUILD_FILES_INPUT = "DELIVERY_BUILD_FILES"
+
+@Serializable
+enum class FileEncoding {
+    @SerialName("base64") BASE64
+}
+
+@Serializable
+data class ArchiveBuildFile(val input: String, val path: String, val encoding: FileEncoding) {
+    init {
+        requireBuildEnvironmentNames(listOf(input))
+        require(
+            path.none { it.isISOControl() || it == '\\' || it == ':' } &&
+                path.split('/').none {
+                    it.isBlank() || it == "." || it == ".." || it.equals(".git", ignoreCase = true)
+                }
+        ) {
+            "build_files destination for $input must be a relative file inside the worktree"
+        }
+    }
+}
+
+private fun decodeBuildFiles(
+    files: List<ArchiveBuildFile>,
+    raw: String?,
+): Map<ArchiveBuildFile, ByteArray> {
+    val inputs =
+        try {
+            json.parseToJsonElement(raw.orEmpty().ifBlank { "{}" }).jsonObject
+        } catch (_: IllegalArgumentException) {
+            throw IllegalArgumentException(
+                "Expected a build-files JSON object for ${files.joinToString { it.input }}"
+            )
+        }
+    return files.associateWith { file ->
+        val value = inputs[file.input] as? JsonPrimitive
+        require(value != null && value.isString && value.content.isNotBlank()) {
+            "Missing required build file input ${file.input}"
+        }
+        try {
+            when (file.encoding) {
+                FileEncoding.BASE64 -> Base64.getDecoder().decode(value.content)
+            }
+        } catch (_: IllegalArgumentException) {
+            throw IllegalArgumentException("Invalid base64 for build file input ${file.input}")
+        }
+    }
+}
+
+private val fileMode =
+    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))
+private val dirMode =
+    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))
+
+private fun stageFile(
+    root: Path,
+    file: ArchiveBuildFile,
+    bytes: ByteArray,
+    tracked: Set<String>,
+    created: MutableList<Path>,
+) {
+    val destination = root.resolve(file.path)
+    require(tracked.none { it.startsWith("${file.path.lowercase()}/") }) {
+        "Build file input ${file.input} conflicts with a tracked directory"
+    }
+    var parent = root
+    for (component in root.relativize(destination)) {
+        val path = parent.resolve(component)
+        require(root.relativize(path).toString().lowercase() !in tracked) {
+            "Build file input ${file.input} conflicts with a tracked path"
+        }
+        if (path == destination) {
+            require(!path.exists(NOFOLLOW_LINKS)) {
+                "Destination already exists for build file input ${file.input}"
+            }
+            Files.newByteChannel(path, setOf(CREATE_NEW, WRITE, NOFOLLOW_LINKS), fileMode).use {
+                channel ->
+                created.add(path.parent.toRealPath().resolve(path.fileName))
+                Channels.newOutputStream(channel).write(bytes)
+            }
+        } else if (!path.exists(NOFOLLOW_LINKS)) {
+            Files.createDirectory(path, dirMode)
+            created.add(path.toRealPath())
+        } else {
+            require(path.isDirectory(NOFOLLOW_LINKS)) {
+                "Unsafe parent directory for build file input ${file.input}"
+            }
+        }
+        parent = path
+    }
+}
+
+internal fun <T> withArchiveBuildFiles(
+    source: Path,
+    files: List<ArchiveBuildFile>,
+    raw: String?,
+    commands: Commands,
+    environment: Map<String, String>,
+    action: () -> T,
+): T {
+    if (files.isEmpty()) return action()
+    val payloads = decodeBuildFiles(files, raw)
+    val root = source.toRealPath()
+    // Consult HEAD as well as the filesystem. A prior phase may have deleted a tracked file.
+    val tracked =
+        commands
+            .run(
+                listOf("git", "ls-tree", "-r", "-z", "--name-only", "HEAD"),
+                cwd = root,
+                env = buildEnvironment(environment),
+            )
+            .split('\u0000')
+            .filter { it.isNotEmpty() }
+            .map { it.lowercase() }
+            .toSet()
+    val created = mutableListOf<Path>()
+    fun cleanup() =
+        synchronized(created) {
+            for (path in created.asReversed()) {
+                // Build phases can rename directories. Never follow a replacement symlink on
+                // cleanup.
+                if (path.parent.exists() && path.parent.toRealPath() == path.parent) {
+                    try {
+                        Files.deleteIfExists(path)
+                    } catch (_: DirectoryNotEmptyException) {
+                        // Xcode added another file. The enclosing worktree owns that directory now.
+                    }
+                }
+            }
+            created.clear()
+        }
+    val hook = Thread(::cleanup, "archive-build-file-cleanup")
+    try {
+        synchronized(created) {
+            Runtime.getRuntime().addShutdownHook(hook)
+            for ((file, bytes) in payloads) stageFile(root, file, bytes, tracked, created)
+        }
+        return action()
+    } finally {
+        try {
+            cleanup()
+        } finally {
+            // During process shutdown the registered hook also performs idempotent cleanup.
+            try {
+                Runtime.getRuntime().removeShutdownHook(hook)
+            } catch (_: IllegalStateException) {
+                /* JVM is shutting down. */
+            }
+        }
+    }
+}

@@ -38,6 +38,7 @@ internal class SplitCompositeChecks {
             "distribution-p12-password" to "IOS_DISTRIBUTION_P12_PASSWORD",
             "provisioning-profile" to "IOS_PROFILE_BASE64",
             "embedded-profiles" to EMBEDDED_PROFILES,
+            "build-files" to BUILD_FILES_INPUT,
         )
 
     private fun phase(step: Map<*, *>) =
@@ -94,6 +95,7 @@ internal class SplitCompositeChecks {
                             "receipt-token" -> setOf("deployPackage")
                             "distribution-p12",
                             "distribution-p12-password",
+                            "build-files",
                             "embedded-profiles",
                             "provisioning-profile" -> setOf("preparePackage")
                             else -> setOf("preparePackage", "deployPackage")

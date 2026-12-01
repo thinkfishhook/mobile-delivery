@@ -52,6 +52,7 @@ internal class CompositeChecks {
             "distribution-p12-password" to "IOS_DISTRIBUTION_P12_PASSWORD",
             "provisioning-profile" to "IOS_PROFILE_BASE64",
             "embedded-profiles" to EMBEDDED_PROFILES,
+            "build-files" to BUILD_FILES_INPUT,
         )
 
     private fun phase(step: Map<*, *>) =
@@ -363,6 +364,7 @@ internal class CompositeChecks {
                         when (source) {
                             "github-token" -> githubPhases
                             "receipt-token" -> receiptPhases
+                            "build-files" -> emptySet()
                             "distribution-p12",
                             "distribution-p12-password",
                             "embedded-profiles",

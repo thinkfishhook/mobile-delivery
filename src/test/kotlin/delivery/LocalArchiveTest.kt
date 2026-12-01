@@ -1,7 +1,9 @@
 package delivery
 
 import java.nio.file.Path
+import java.util.Base64
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlin.io.path.*
 import kotlin.test.*
@@ -387,6 +389,155 @@ class LocalArchiveTest {
             assertContains(failure.message.orEmpty(), "Widget app-extension target")
             assertFalse(second.installed.exists())
             assertFalse(second.installed.resolveSibling("$widgetUuid.mobileprovision").exists())
+        }
+
+    @Test
+    fun `signed CI and manual preparations copy an ignored build file only from the frozen archive worktree`() =
+        temp { directory ->
+            val resourceName = "GoogleService-Info.plist"
+            val destination = "App/Resources/$resourceName"
+            val declaration =
+                """[{"input":"SDK_PLIST","path":"$destination","encoding":"base64"}]"""
+            val appConfig =
+                DeliveryConfig.parse(
+                    resource("delivery.json").replaceFirst("{", """{"build_files":$declaration,""")
+                )
+            val f = Fixture(directory, appConfig)
+            f.ciSigning = true
+            f.root.resolve(".gitignore").writeText("$resourceName\n")
+            f.git("add", ".gitignore")
+            f.git("commit", "-m", "Ignore configured plist")
+            val sha = f.git("rev-parse", "HEAD")
+            val outer = f.root.resolve(destination)
+            outer.parent.createDirectories()
+            outer.writeText("outer checkout only")
+            val plist =
+                """<plist version="1.0"><dict><key>PROJECT_ID</key><string>synthetic-project</string></dict></plist>"""
+            val encoded = Base64.getEncoder().encodeToString(plist.toByteArray())
+            val env =
+                buildEnvironment(f.environment) +
+                    mapOf(
+                        "IOS_DISTRIBUTION_P12_BASE64" to
+                            Base64.getEncoder().encodeToString(syntheticP12),
+                        "IOS_DISTRIBUTION_P12_PASSWORD" to p12Password,
+                        "IOS_PROFILE_BASE64" to
+                            Base64.getEncoder().encodeToString(f.profileFile.readBytes()),
+                        "DELIVERY_BUILD_FILES" to """{"SDK_PLIST":"$encoded"}""",
+                    )
+            val original = f.native.respond!!
+            var versionedInfo = info
+            var verifications = 0
+            var copies = 0
+            f.native.respond = { call ->
+                val args = call.args
+                val archiveIndex = args.indexOf("--archive-path")
+                val archivedFile =
+                    if (archiveIndex < 0) null
+                    else
+                        Path.of(args[archiveIndex + 1])
+                            .resolve("Products/Applications/ExampleApp.app/$resourceName")
+                when {
+                    args.take(3) == listOf("asc", "xcode", "archive") -> {
+                        val source = call.cwd!!
+                        assertNotEquals(f.root, source)
+                        assertEquals(
+                            sha,
+                            ProcessCommands()
+                                .run(listOf("git", "rev-parse", "HEAD"), cwd = source)
+                                .trim(),
+                        )
+                        val staged = source.resolve(destination)
+                        assertEquals(plist, staged.readText())
+                        assertEquals(
+                            "rw-------",
+                            java.nio.file.attribute.PosixFilePermissions.toString(
+                                staged.getPosixFilePermissions()
+                            ),
+                        )
+                        assertFalse(
+                            call.env.keys.any {
+                                it == "DELIVERY_BUILD_FILES" || it.startsWith("IOS_")
+                            }
+                        )
+                        assertEquals(Path.of("/dev/null"), call.log)
+                        // Model Xcode's Copy Bundle Resources phase.
+                        archivedFile!!.parent.createDirectories()
+                        staged.copyTo(archivedFile)
+                        copies++
+                        original(call)
+                    }
+                    args.take(3) == listOf("asc", "xcode", "export") -> {
+                        val ipa = Path.of(args[args.indexOf("--ipa-path") + 1])
+                        ZipOutputStream(ipa.outputStream()).use { zip ->
+                            for ((name, bytes) in
+                                mapOf(
+                                    "Info.plist" to versionedInfo.toByteArray(),
+                                    "App" to byteArrayOf(1),
+                                    resourceName to archivedFile!!.readBytes(),
+                                )) {
+                                zip.putNextEntry(ZipEntry("Payload/ExampleApp.app/$name"))
+                                zip.write(bytes)
+                                zip.closeEntry()
+                            }
+                        }
+                        CommandResult(0, "", "")
+                    }
+                    args.first() == "plutil" && args.last().endsWith("Info.plist") ->
+                        CommandResult(0, versionedInfo, "")
+                    else -> original(call)
+                }
+            }
+            val builds =
+                object : BuildOperations {
+                    override fun checkEnvironment() = Unit
+
+                    override fun verify(source: Path, output: Path) {
+                        verifications++
+                        assertFalse(source.resolve(destination).exists())
+                    }
+
+                    override fun archive(source: Path, output: Path, build: Build): Path {
+                        versionedInfo =
+                            info
+                                .replace("26.11.01", build.version.value)
+                                .replace(">1.1<", ">${build.number.value}<")
+                        return Signing(appConfig, f.native, env)
+                            .archive(source, output, build)
+                            .also { assertFalse(source.resolve(destination).exists()) }
+                    }
+                }
+            val store = MemoryReservations()
+            val service =
+                SplitDelivery(
+                    appConfig,
+                    FakeApple(),
+                    GitSource(f.root, appConfig, f.native, "trunk"),
+                    builds,
+                    PreparationReservations(store) { emptySet() },
+                    store,
+                    { _, _ -> error("unexpected recovery") },
+                    clock,
+                )
+            for ((index, origin) in
+                listOf(PackageOrigin.CI_VERIFIED, PackageOrigin.MANUAL).withIndex()) {
+                val request =
+                    preparationRequest(sha = sha, origin = origin, run = (100 + index).toString())
+                if (origin == PackageOrigin.CI_VERIFIED) service.verify(request, f.root)
+                val result = service.prepare(request, f.root)
+                val manifest = result.record.manifest!!
+                assertEquals(sha, manifest.sha)
+                ZipFile(result.directory.resolve(manifest.ipa.name).toFile()).use { zip ->
+                    assertEquals(
+                        plist,
+                        zip.getInputStream(zip.getEntry("Payload/ExampleApp.app/$resourceName"))
+                            .reader()
+                            .readText(),
+                    )
+                }
+            }
+            assertEquals(1, verifications)
+            assertEquals(2, copies)
+            assertEquals("outer checkout only", outer.readText())
         }
 
     @Test

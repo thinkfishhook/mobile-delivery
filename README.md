@@ -86,6 +86,47 @@ receipt token and rerun deployment or let maintenance repair the tag. Preserve
 tool-generated receipt tags and preparation refs. Legacy callers can use the retry
 command printed in their run summary.
 
+### Supplying a file to an iOS archive
+
+For a resource such as Firebase's `GoogleService-Info.plist`, commit its Xcode
+Copy Bundle Resources reference and ignore the configured file in Git. Declare
+the destination relative to the repository root in `.github/delivery.json`:
+
+```json
+"build_files": [
+  { "input": "SDK_PLIST", "path": "App/Resources/GoogleService-Info.plist", "encoding": "base64" }
+]
+```
+
+Set the app-scoped Actions secret from the original file:
+
+```sh
+base64 < GoogleService-Info.plist | tr -d '\n' | gh secret set SDK_PLIST_BASE64 --env ios-delivery
+```
+
+Add this input under `with:` on both the `ci` and `testflight-deploy` action
+steps, using a revision that supports `build-files`:
+
+```yaml
+build-files: |
+  {"SDK_PLIST":"${{ secrets.SDK_PLIST_BASE64 }}"}
+```
+
+CI and manual TestFlight preparation decode the required value into a new
+owner-readable/writable file in the selected commit's temporary archive worktree.
+Use an unused path with ordinary directory parents. Verification, including PR
+checks, should use its own fixture when needed. Automatic deployment reuses the
+sealed IPA. Keep file inputs separate from `build_environment`, whose values are
+also available to verification commands.
+
+The Xcode target controls packaging. A file copied into the app is readable by
+anyone who obtains the IPA. Use client SDK configuration there and keep server
+credentials out of it. For a build-time-only file, exclude it from target resources
+and keep it out of generated products and evidence. Trusted build scripts can read
+staged files. Archive subprocess output is suppressed when file inputs are enabled
+so script output cannot copy their contents into retained logs. The engine removes
+the staged files after the archive command, including on failure or graceful shutdown.
+
 ### Signing an embedded WidgetKit extension
 
 List each embedded app extension in the host's `ios` object in
