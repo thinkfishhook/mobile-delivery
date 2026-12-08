@@ -1,0 +1,162 @@
+name: Package
+description: Prove this Pipeline run's Commit stage and Acceptance stage passed on the pushed commit, then reserve, sign and seal one package without uploading. Used only by the shared Pipeline's Package job, which checks out the caller with full history.
+inputs:
+  branch:
+    description: Integration branch; only its tip is packaged and delivered.
+    required: true
+  delivery-enabled:
+    description: Existing IOS_DELIVERY_ENABLED switch, exactly true or false.
+    required: true
+  credential-scope:
+    description: Where the delivery secrets live, environment or repository.
+    required: true
+  github-token:
+    description: Job token with the job's minimum permissions.
+    default: ${{ github.token }}
+  asc-key-id:
+    description: App Store Connect API key ID.
+    required: true
+  asc-issuer-id:
+    description: App Store Connect API issuer ID.
+    required: true
+  asc-private-key:
+    description: App Store Connect key.
+    required: true
+  distribution-p12:
+    description: Signing certificate, bound only while preparing the package.
+    required: true
+  distribution-p12-password:
+    description: Signing certificate password.
+    required: true
+  provisioning-profile:
+    description: App Store provisioning profile.
+    required: true
+  build-files:
+    description: JSON object mapping declared build file input names to their encoded values. Used only during archive preparation.
+    required: false
+  embedded-profiles:
+    description: JSON object mapping declared extension bundle IDs to base64 App Store profiles.
+    required: false
+  commit-configuration:
+    description: Configuration digest the Commit stage job reported.
+    required: true
+  acceptance-configuration:
+    description: Configuration digest the Acceptance stage job reported.
+    required: true
+outputs:
+  packaged:
+    description: true when this run's Candidate has a sealed package.
+    value: ${{ steps.prepare.outputs.packaged || 'false' }}
+  artifact-id:
+    description: Immutable Actions artifact ID when newly retained; a rerun reuses the sealed original.
+    value: ${{ steps.package.outputs.artifact-id }}
+  artifact-name:
+    description: Exact sealed package artifact name.
+    value: ${{ steps.prepare.outputs.artifact_name }}
+  version:
+    description: Reserved marketing version.
+    value: ${{ steps.prepare.outputs.version }}
+  build:
+    description: Reserved build number.
+    value: ${{ steps.prepare.outputs.build }}
+  package-digest:
+    description: SHA-256 of the sealed IPA.
+    value: ${{ steps.prepare.outputs.package_digest }}
+runs:
+  using: composite
+  steps:
+    - name: Compute engine cache key
+      id: engine-key
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        tool_root="$(cd "$ACTION_PATH/.." && pwd)"
+        echo "key=$(bash "$tool_root/internal/engine/cache-key.sh" "$tool_root")" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: engine-cache
+      with:
+        path: ${{ runner.temp }}/mobile-delivery-engine/${{ steps.engine-key.outputs.key }}
+        key: ${{ steps.engine-key.outputs.key }}
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: engine-gradle
+      if: steps.engine-cache.outputs.cache-hit != 'true'
+      with:
+        path: |
+          ~/.gradle/wrapper
+          ~/.gradle/caches
+        key: delivery-gradle-${{ steps.engine-key.outputs.key }}
+        restore-keys: delivery-gradle-mobile-delivery-${{ runner.os }}-${{ runner.arch }}-
+    - name: Install the action's engine
+      id: engine-install
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        DELIVERY_ACTION_REPOSITORY: ${{ github.action_repository }}
+        DELIVERY_ACTION_SHA: ${{ github.action_ref }}
+        DELIVERY_ACTION_BRANCH: ${{ inputs.branch }}
+        IOS_DELIVERY_ENABLED: ${{ inputs.delivery-enabled }}
+        DELIVERY_CREDENTIAL_SCOPE: ${{ inputs.credential-scope }}
+      run: |
+        tool_root="$(cd "$ACTION_PATH/.." && pwd)"
+        runtime="$RUNNER_TEMP/mobile-delivery-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB"
+        bash "$tool_root/internal/engine/install.sh" "$tool_root" "$runtime"
+        "$runtime/bin/mobile-delivery" configureComposite
+    - name: Select configured Xcode
+      shell: bash
+      run: mobile-delivery selectXcode
+    - name: Install Android tools when configured
+      if: steps.engine-install.outputs.android == 'true'
+      uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      with:
+        packages: platform-tools
+    - name: Prepare the configured Android SDK
+      if: steps.engine-install.outputs.android == 'true'
+      shell: bash
+      run: mobile-delivery setupAndroid
+    - name: Install pinned asc for preparation metadata
+      shell: bash
+      run: mobile-delivery installAsc
+    - name: Prove the Candidate, then sign and seal its package
+      id: prepare
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        ASC_KEY_ID: ${{ inputs.asc-key-id }}
+        ASC_ISSUER_ID: ${{ inputs.asc-issuer-id }}
+        ASC_PRIVATE_KEY: ${{ inputs.asc-private-key }}
+        ASC_STRICT_AUTH: 'true'
+        IOS_DISTRIBUTION_P12_BASE64: ${{ inputs.distribution-p12 }}
+        IOS_DISTRIBUTION_P12_PASSWORD: ${{ inputs.distribution-p12-password }}
+        DELIVERY_BUILD_FILES: ${{ inputs.build-files }}
+        IOS_EMBEDDED_PROFILES_BASE64: ${{ inputs.embedded-profiles }}
+        IOS_PROFILE_BASE64: ${{ inputs.provisioning-profile }}
+        DELIVERY_COMMIT_CONFIGURATION: ${{ inputs.commit-configuration }}
+        DELIVERY_ACCEPTANCE_CONFIGURATION: ${{ inputs.acceptance-configuration }}
+      run: mobile-delivery package prepare
+    - name: Retain the sealed signed package
+      id: package
+      if: steps.prepare.outputs.retain == 'true'
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: ${{ steps.prepare.outputs.artifact_name }}
+        path: ${{ steps.prepare.outputs.artifact_path }}
+        retention-days: 14
+        if-no-files-found: error
+    - name: Retain package evidence
+      if: always()
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: package-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          build/pipeline/package
+          build/delivery/run-summary.json
+          build/delivery/**/*.log
+        retention-days: 14
+        if-no-files-found: warn
+    - name: Summarize the package job
+      if: always() && steps.engine-install.outcome == 'success'
+      shell: bash
+      env:
+        DELIVERY_PHASE_OUTCOME: ${{ job.status }}
+      run: mobile-delivery package summary
