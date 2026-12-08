@@ -231,6 +231,26 @@ class AppStoreReleaseTest {
     }
 
     @Test
+    fun `a Pipeline-produced candidate is promoted like a CI one`() {
+        val store = released()
+        store.preparedBuild("405.1.1")
+        val pipeline =
+            store.preparedBuild(
+                "405.2",
+                preparationRequest(sha = "b".repeat(40), run = "124").let {
+                    it.copy(
+                        producer = it.producer.copy(workflow = ".github/workflows/pipeline.yml")
+                    )
+                },
+            )
+
+        val result = store.release().promote(scheduled)
+
+        assertEquals("405.2", result.build)
+        assertEquals(pipeline, store.tags.read("submit/appstore/26.09.02/405.2")?.preparation)
+    }
+
+    @Test
     fun `mixed build numbers compare by all version components`() {
         val store = released()
         store.preparedBuild("405.1.1")
