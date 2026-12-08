@@ -24,8 +24,7 @@ class SplitDelivery(
 ) {
     private fun proof(root: Path) = root.resolve("build/delivery/verified-source.json")
 
-    private fun configuration() =
-        digest(json.encodeToString(DeliveryConfig.serializer(), config).toByteArray())
+    private fun configuration() = configurationDigest(config)
 
     fun verify(request: PreparationRequest, root: Path) {
         require(request.origin == PackageOrigin.CI_VERIFIED) {
@@ -45,17 +44,25 @@ class SplitDelivery(
         )
     }
 
-    fun prepare(request: PreparationRequest, root: Path): PreparedResult {
+    // Legacy CI proves verification with the receipt its own verify phase wrote. The Pipeline's
+    // Package job passes `verified`, which checks this run's stage jobs; both run before any
+    // number is reserved.
+    fun prepare(
+        request: PreparationRequest,
+        root: Path,
+        verified: (() -> Unit)? = null,
+    ): PreparedResult {
         require(request.bundleId == config.bundleId) {
             "Preparation app differs from configuration"
         }
-        if (request.origin == PackageOrigin.CI_VERIFIED) {
+        if (request.origin == PackageOrigin.CI_VERIFIED && verified != null) verified()
+        else if (request.origin == PackageOrigin.CI_VERIFIED) {
             val file = proof(root)
             require(file.isRegularFile()) {
                 "This CI source has no successful verification receipt"
             }
-            val verified = json.decodeFromString<VerifiedSource>(file.readText())
-            require(verified.request == request && verified.configuration == configuration()) {
+            val receipt = json.decodeFromString<VerifiedSource>(file.readText())
+            require(receipt.request == request && receipt.configuration == configuration()) {
                 "Verification receipt differs from this source/run/attempt/configuration"
             }
         }
