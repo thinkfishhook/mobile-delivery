@@ -1,0 +1,86 @@
+name: Commit stage
+description: Pass a commit that has a successful signoff status, or run the fast commit-stage checks on a clean snapshot of it. Expects a full-history checkout of the caller.
+inputs:
+  github-token:
+    description: Job token with contents and statuses read, used only to read the signoff status.
+    default: ${{ github.token }}
+outputs:
+  signed-off:
+    description: true when a successful signoff status passed the stage without running its checks.
+    value: ${{ steps.signoff.outputs.signed-off }}
+runs:
+  using: composite
+  steps:
+    - name: Compute engine cache key
+      id: engine-key
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        tool_root="$(cd "$ACTION_PATH/.." && pwd)"
+        echo "key=$(bash "$tool_root/internal/engine/cache-key.sh" "$tool_root")" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: engine-cache
+      with:
+        path: ${{ runner.temp }}/mobile-delivery-engine/${{ steps.engine-key.outputs.key }}
+        key: ${{ steps.engine-key.outputs.key }}
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: engine-gradle
+      if: steps.engine-cache.outputs.cache-hit != 'true'
+      with:
+        path: |
+          ~/.gradle/wrapper
+          ~/.gradle/caches
+        key: delivery-gradle-${{ steps.engine-key.outputs.key }}
+        restore-keys: delivery-gradle-mobile-delivery-${{ runner.os }}-${{ runner.arch }}-
+    - name: Install the action's engine
+      id: engine-install
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        DELIVERY_ACTION_REPOSITORY: ${{ github.action_repository }}
+        DELIVERY_ACTION_SHA: ${{ github.action_ref }}
+      run: |
+        tool_root="$(cd "$ACTION_PATH/.." && pwd)"
+        runtime="$RUNNER_TEMP/mobile-delivery-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB"
+        bash "$tool_root/internal/engine/install.sh" "$tool_root" "$runtime"
+        "$runtime/bin/mobile-delivery" configureComposite
+    - name: Check for a local signoff on the exact commit
+      id: signoff
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: mobile-delivery signoff check
+    - name: Select configured Xcode
+      if: steps.signoff.outputs.signed-off != 'true'
+      shell: bash
+      run: mobile-delivery selectXcode
+    - name: Install Android tools when configured
+      if: steps.signoff.outputs.signed-off != 'true' && steps.engine-install.outputs.android == 'true'
+      uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      with:
+        packages: platform-tools
+    - name: Prepare the configured Android SDK
+      if: steps.signoff.outputs.signed-off != 'true' && steps.engine-install.outputs.android == 'true'
+      shell: bash
+      run: mobile-delivery setupAndroid
+    - name: Run the commit stage on the exact commit
+      if: steps.signoff.outputs.signed-off != 'true'
+      shell: bash
+      run: mobile-delivery stage commit
+    - name: Retain commit stage evidence
+      if: always()
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: commit-stage-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          build/pipeline/commit
+          build/delivery/run-summary.json
+        retention-days: 90
+        if-no-files-found: warn
+    - name: Summarize the commit stage
+      if: always() && steps.engine-install.outcome == 'success'
+      shell: bash
+      env:
+        DELIVERY_PHASE_OUTCOME: ${{ job.status }}
+      run: mobile-delivery stage summary commit
