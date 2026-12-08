@@ -42,7 +42,7 @@ internal fun validateReportingJob(document: Map<*, *>, name: String) {
         inputs.keys.all {
             it in setOf("role", "operation-job", "integration-branch", "github-token")
         } &&
-            inputs["role"] in setOf("ci", "deploy") &&
+            inputs["role"] in setOf("ci", "deploy", "package") &&
             inputs["integration-branch"] is String &&
             inputs["integration-branch"].toString().isNotBlank()
     ) {

@@ -51,17 +51,20 @@ function replaceBlock(body, block) {
 
 export async function reportDelivery({ api, repository, runId, attempt, role, operationJob, integrationBranch, event = {}, secrets = [] }) {
   requireValue(/^[\w.-]+\/[\w.-]+$/.test(repository) && /^[1-9]\d*$/.test(String(runId)) && Number.isSafeInteger(attempt) && attempt > 0, 'Expected repository and exact numeric run/attempt');
-  requireValue(['ci', 'deploy'].includes(role) && operationJob && integrationBranch, 'Set role, operation-job and integration-branch');
+  requireValue(['ci', 'deploy', 'package'].includes(role) && operationJob && integrationBranch, 'Set role, operation-job and integration-branch');
   const run = await api(`actions/runs/${runId}`);
   if (run.run_attempt !== attempt) return { outcome: 'skipped', summary: 'A newer attempt superseded this reporter; no incident changed.' };
   requireValue(run.id === Number(runId) && /^[a-f0-9]{40}$/.test(run.head_sha), 'Authoritative run identity is incomplete');
   const jobs = await pages(api, `actions/runs/${runId}/attempts/${attempt}/jobs`, 'jobs');
-  const targets = jobs.filter(j => j.name === operationJob);
+  // A reusable workflow's jobs are listed as `<caller job> / <job>`, such as `Pipeline / Package`.
+  const exact = jobs.filter(j => j.name === operationJob);
+  const targets = exact.length ? exact : jobs.filter(j => typeof j.name === 'string' && j.name.endsWith(` / ${operationJob}`));
   requireValue(targets.length === 1, `Expected exactly one completed operation job named ${operationJob}; matrix jobs require separate reporter calls`);
   const job = targets[0];
   if (!failed.has(job.conclusion) && job.conclusion !== 'success') return { outcome: 'skipped', summary: `Operation ${cell(job.conclusion || 'unfinished')}; cancelled/superseded work is not a test failure.` };
-  const mode = role === 'ci' ? 'ci' : run.event === 'workflow_dispatch' ? 'manual' : 'automatic';
-  requireValue(role !== 'ci' || (run.event === 'push' && run.head_branch === integrationBranch), 'CI reporting requires the configured integration push');
+  // The shared Pipeline packages and deploys inside the push run itself, not after workflow_run.
+  const mode = role === 'ci' ? 'ci' : role === 'package' || run.event === 'push' ? 'pipeline' : run.event === 'workflow_dispatch' ? 'manual' : 'automatic';
+  requireValue(!['ci', 'pipeline'].includes(mode) || (run.event === 'push' && run.head_branch === integrationBranch), 'CI and Pipeline reporting require the configured integration push');
   let source = { sha: run.head_sha, branch: run.head_branch, upstream: null };
   if (mode === 'automatic') {
     const upstream = event.workflow_run;
@@ -113,7 +116,7 @@ export async function reportDelivery({ api, repository, runId, attempt, role, op
   const entry = { key: operationKey, sha: source.sha, run: runUrl, conclusion: job.conclusion, phases };
   const history = [...(previous?.history || []).filter(h => h.key !== operationKey), entry].slice(-20);
   const data = { schema: 1, role, mode, branch: source.branch, history, ownerSecrets: [...new Set([...(previous?.ownerSecrets || []), ...ownerSecrets])] };
-  const next = owner ? 'Owner: repair the named credential or record, then rerun the failed operation.' : role === 'ci' ? 'Reproduce the named command/tests at this exact SHA using the app verification configuration. Fix the failing phase and push to the integration branch.' : 'Inspect the named phase and Apple state before retrying. For an uncertain upload, reconcile the existing build; do not blindly rebuild or upload a new identity.';
+  const next = owner ? 'Owner: repair the named credential or record, then rerun the failed operation.' : role === 'package' ? 'Inspect the named phase. Rerun Package; it reuses a sealed package, never reserves a second number, and the stages do not run again.' : role === 'ci' ? 'Reproduce the named command/tests at this exact SHA using the app verification configuration. Fix the failing phase and push to the integration branch.' : 'Inspect the named phase and Apple state before retrying. For an uncertain upload, reconcile the existing build; do not blindly rebuild or upload a new identity.';
   const diagnostics = signals.map(a => `- **${cell(a.title)}** — ${cell(a.message)}${a.location ? ` — ${cell(a.location)}` : ''}`).join('\n') || '- No structured diagnostic survived. Inspect the failed phase in the linked run; no clean result is claimed.';
   const block = `${start}\nState: OPEN\n\nMode: ${mode}; ${role}; repository ${repository}\nSource: refs/heads/${cell(source.branch)} at ${source.sha}\nRun: [${operationKey}](${runUrl})${source.upstream ? `; upstream [CI](https://github.com/${repository}/actions/runs/${source.upstream})` : ''}\nFailed phase: ${phases.map(cell).join(', ') || 'runner/job startup'} (${cell(job.conclusion)})\n${data.ownerSecrets.length ? `Owner checks still required: ${data.ownerSecrets.join(', ')}\n` : ''}\n\n${diagnostics}\n\nNext step: ${next}\n\nHistory (latest 20 attempts):\n${history.map(h => `- [${h.key}](${h.run}): ${h.sha} — ${cell(h.conclusion)}`).join('\n')}\n\n${dataPrefix}${encoded(data)} -->\n${end}`;
   const body = replaceBlock(issue?.body || marker, block);
@@ -125,7 +128,7 @@ export async function reportDelivery({ api, repository, runId, attempt, role, op
   } else {
     if (owner) await ensureOwnerLabel(api);
     try {
-      issue = await api('issues', { title: `${owner ? '[needs-owner] ' : ''}${role === 'ci' ? 'CI' : 'TestFlight'} ${mode} operation failed on ${source.branch}`.slice(0, 240), body, labels: owner ? ['bug', 'needs-owner'] : ['bug'] });
+      issue = await api('issues', { title: `${owner ? '[needs-owner] ' : ''}${role === 'ci' ? 'CI' : role === 'package' ? 'Package' : 'TestFlight'} ${mode} operation failed on ${source.branch}`.slice(0, 240), body, labels: owner ? ['bug', 'needs-owner'] : ['bug'] });
     } catch (error) {
       const accepted = (await pages(api, 'issues?state=all')).filter(i => !i.pull_request && i.body?.includes(marker) && ownedData(i.body)?.history?.some(h => h.key === operationKey));
       requireValue(accepted.length <= 1, 'Duplicate incidents after uncertain create; human reconciliation required');
