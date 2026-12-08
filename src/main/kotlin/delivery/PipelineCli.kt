@@ -15,16 +15,15 @@ import java.nio.file.Path
 // the same options from environment variables in composites. Legacy camelCase modes stay in
 // runTask until they migrate.
 internal object PipelineCli {
-    val nouns = setOf("stage")
+    val nouns = setOf("stage", "signoff")
 
     fun run(args: List<String>, root: Path, env: Map<String, String>, commands: Commands) {
+        val engine = Engine(root, env, commands)
         val cli =
             Root()
                 .subcommands(
-                    Stage()
-                        .subcommands(
-                            PipelineStage.entries.map { StageCommand(it, root, env, commands) }
-                        )
+                    Stage().subcommands(PipelineStage.entries.map { StageCommand(it, engine) }),
+                    SignoffCommand(engine).subcommands(SignoffCheckCommand(engine)),
                 )
                 .context { readEnvvar = { env[it] } }
         try {
@@ -43,6 +42,39 @@ internal object PipelineCli {
         }
     }
 
+    private class Engine(val root: Path, val env: Map<String, String>, val commands: Commands) {
+        fun config(path: String?) =
+            DeliveryConfig.load(root, env + listOfNotNull(path?.let { "DELIVERY_CONFIG" to it }))
+
+        fun sha(requested: String?) = subjectSha(root, commands, env, requested)
+
+        fun repository(requested: String?) = signoffRepository(requested, root, commands, env)
+
+        fun signoff(repository: String) = Signoff(root, commands, env, repository)
+    }
+
+    private fun CoreCliktCommand.shaOption() =
+        option(
+            "--sha",
+            envvar = "DELIVERY_SHA",
+            help =
+                "Commit to verify. Defaults to the pull request head, the pushed commit or HEAD.",
+        )
+
+    private fun CoreCliktCommand.configOption() =
+        option(
+            "--config",
+            envvar = "DELIVERY_CONFIG",
+            help = "Delivery configuration path. Defaults to ${DeliveryConfig.DEFAULT_PATH}.",
+        )
+
+    private fun CoreCliktCommand.repositoryOption() =
+        option(
+            "--repo",
+            envvar = "GITHUB_REPOSITORY",
+            help = "GitHub owner/repository. Defaults to the checkout's GitHub repository.",
+        )
+
     private class Root : CoreNoOpCliktCommand(name = "mobile-delivery") {
         override fun help(context: Context) = "Mobile delivery pipeline commands."
     }
@@ -52,12 +84,8 @@ internal object PipelineCli {
             "Run one pipeline stage on a clean snapshot of an exact commit."
     }
 
-    private class StageCommand(
-        private val stage: PipelineStage,
-        private val root: Path,
-        private val env: Map<String, String>,
-        private val commands: Commands,
-    ) : CoreCliktCommand(name = stage.key) {
+    private class StageCommand(private val stage: PipelineStage, private val engine: Engine) :
+        CoreCliktCommand(name = stage.key) {
         override fun help(context: Context) =
             when (stage) {
                 PipelineStage.COMMIT ->
@@ -66,24 +94,45 @@ internal object PipelineCli {
                     "Run the slow UI and integration tests that gate promotion."
             }
 
-        private val sha by
-            option(
-                "--sha",
-                envvar = "DELIVERY_SHA",
-                help =
-                    "Commit to verify. Defaults to the pull request head, the pushed commit or HEAD.",
-            )
-        private val config by
-            option(
-                "--config",
-                envvar = "DELIVERY_CONFIG",
-                help = "Delivery configuration path. Defaults to ${DeliveryConfig.DEFAULT_PATH}.",
-            )
+        private val sha by shaOption()
+        private val config by configOption()
+
+        override fun run() =
+            StageRun(engine.root, engine.config(config), engine.commands, engine.env)
+                .run(stage, engine.sha(sha))
+    }
+
+    private class SignoffCommand(private val engine: Engine) : CoreCliktCommand(name = "signoff") {
+        override val invokeWithoutSubcommand = true
+
+        override fun help(context: Context) =
+            "Run the commit stage on the exact pushed commit, then post a successful `$SIGNOFF_CONTEXT` commit status."
+
+        private val sha by shaOption()
+        private val config by configOption()
+        private val repository by repositoryOption()
 
         override fun run() {
-            val settings = env + listOfNotNull(config?.let { "DELIVERY_CONFIG" to it })
-            StageRun(root, DeliveryConfig.load(root, settings), commands, env)
-                .run(stage, subjectSha(root, commands, env, sha))
+            if (currentContext.invokedSubcommand != null) return
+            val subject = engine.sha(sha)
+            engine.signoff(engine.repository(repository)).signOff(subject, engine.config(config))
+        }
+    }
+
+    private class SignoffCheckCommand(private val engine: Engine) :
+        CoreCliktCommand(name = "check") {
+        override fun help(context: Context) =
+            "Report whether the commit has a successful `$SIGNOFF_CONTEXT` status and write signed-off=true|false to the step output."
+
+        private val sha by shaOption()
+        private val repository by repositoryOption()
+        private val output by
+            option("--output", envvar = "GITHUB_OUTPUT", help = "File receiving signed-off=…")
+
+        override fun run() {
+            engine
+                .signoff(engine.repository(repository))
+                .check(engine.sha(sha), output?.let(Path::of))
         }
     }
 }
