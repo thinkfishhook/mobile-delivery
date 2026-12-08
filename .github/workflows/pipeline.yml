@@ -1,0 +1,98 @@
+name: Pipeline
+# Shared stage jobs for app repositories. Apps call this file with one SHA-pinned `uses:` line
+# and own the triggers; see docs/pipeline-stages.md. Jobs check out this repository at the called
+# commit so the stage composites always match the pinned workflow.
+on:
+  workflow_call:
+    inputs:
+      branch:
+        description: Integration branch whose pushes run the Acceptance stage, such as main or trunk.
+        type: string
+        required: true
+      runner:
+        description: JSON runs-on value for jobs that run the app's checks, such as '"macos-26"' or '["self-hosted", "macOS"]'.
+        type: string
+        required: true
+      acceptance-runner:
+        description: JSON runs-on value for the Acceptance stage. Defaults to runner.
+        type: string
+        default: ''
+      commit-timeout-minutes:
+        description: Commit stage job timeout. Keep the commit stage under about ten minutes.
+        type: number
+        default: 30
+      acceptance-timeout-minutes:
+        description: Acceptance stage job timeout.
+        type: number
+        default: 180
+permissions: {}
+jobs:
+  signoff:
+    name: Signoff
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read, statuses: read }
+    outputs:
+      signed-off: ${{ steps.signoff.outputs.signed-off }}
+    steps:
+      - name: Check out the shared pipeline at the called commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .mobile-delivery
+          persist-credentials: false
+      - name: Check for a local signoff on the exact commit
+        id: signoff
+        uses: ./.mobile-delivery/signoff-check
+  commit:
+    name: Commit stage
+    needs: signoff
+    # A signed-off commit passed the commit stage locally and passes here in seconds.
+    runs-on: ${{ needs.signoff.outputs.signed-off == 'true' && 'ubuntu-latest' || fromJSON(inputs.runner) }}
+    timeout-minutes: ${{ inputs.commit-timeout-minutes }}
+    permissions: { contents: read, statuses: read }
+    concurrency:
+      group: pipeline-commit-${{ github.event.pull_request.number || github.sha }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - name: Check out the app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the shared pipeline at the called commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .mobile-delivery
+          persist-credentials: false
+      - name: Run or pass the commit stage
+        uses: ./.mobile-delivery/commit-stage
+  acceptance:
+    name: Acceptance stage
+    needs: commit
+    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', inputs.branch)
+    runs-on: ${{ fromJSON(inputs.acceptance-runner != '' && inputs.acceptance-runner || inputs.runner) }}
+    timeout-minutes: ${{ inputs.acceptance-timeout-minutes }}
+    permissions: { contents: read }
+    # Newest wins: one run, one pending; a newer tip replaces the pending one.
+    concurrency:
+      group: pipeline-acceptance-${{ inputs.branch }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out the app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the shared pipeline at the called commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .mobile-delivery
+          persist-credentials: false
+      - name: Run the acceptance stage
+        uses: ./.mobile-delivery/acceptance-stage
