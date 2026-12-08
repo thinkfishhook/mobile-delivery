@@ -255,6 +255,75 @@ class PipelineStageCommandTest {
     }
 
     @Test
+    fun `the summary step names a stage that stopped before reporting and adds nothing after`() =
+        temp { root ->
+            app(root)
+            val summary = root.resolve("summary.md")
+            val env = mapOf("GITHUB_STEP_SUMMARY" to summary.toString())
+            fun summarize(stage: String, outcome: String) = captured {
+                runTask(
+                    arrayOf("stage", "summary", stage),
+                    root,
+                    env + ("DELIVERY_PHASE_OUTCOME" to outcome),
+                    RecordingCommands(),
+                )
+            }
+                .also { assertNull(it.second) }
+                .first
+
+            assertEquals("", summarize("commit", "success"))
+            assertEquals(
+                "::error title=Commit stage::Commit stage stopped before its checks reported a result; see the failed step\n",
+                summarize("commit", "failure"),
+            )
+            assertContains(summary.readText(), "### What this blocks")
+            assertContains(summary.readText(), "not integrated")
+            summary.deleteExisting()
+
+            val fixture = StageApp(failing = mapOf("ui-tests" to "Expected the home screen"))
+            captured {
+                runTask(
+                    arrayOf("stage", "acceptance", "--sha", subject),
+                    root,
+                    env,
+                    fixture.commands,
+                )
+            }
+            val reported = summary.readText()
+            assertEquals("", summarize("acceptance", "failure"))
+            assertEquals(reported, summary.readText())
+            val result =
+                json.parseToJsonElement(
+                    root.resolve("build/pipeline/acceptance/result.json").readText()
+                )
+            assertEquals("failed", result.jsonObject.getValue("result").jsonPrimitive.content)
+            assertEquals(subject, result.jsonObject.getValue("sha").jsonPrimitive.content)
+        }
+
+    @Test
+    fun `stage composites configure without the delivery job policy`() = temp { root ->
+        app(root)
+        for (action in listOf("commit-stage", "acceptance-stage", "signoff-check")) {
+            val environment = root.resolve("$action-env").createFile()
+            val output = root.resolve("$action-output").createFile()
+            runTask(
+                arrayOf("configureComposite"),
+                root,
+                mapOf(
+                    "ACTION_PATH" to "/tool/$action",
+                    "GITHUB_ENV" to environment.toString(),
+                    "GITHUB_OUTPUT" to output.toString(),
+                ),
+                RecordingCommands(),
+            )
+            assertContains(environment.readText(), "DELIVERY_COMPOSITE")
+            assertContains(environment.readText(), action)
+            if (action == "signoff-check") assertEquals("", output.readText())
+            else assertContains(output.readText(), "android=true")
+        }
+    }
+
+    @Test
     fun `short test names drop packages and test bundle targets`() {
         assertEquals("LoginTests.signIn", shortTestName("com.example.app.LoginTests.signIn"))
         assertEquals("LoginTests/testSignIn()", shortTestName("AppUITests/LoginTests/testSignIn()"))

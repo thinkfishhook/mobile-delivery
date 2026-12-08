@@ -46,6 +46,7 @@ class StageRun(
     }
 
     private fun passed(stage: PipelineStage, sha: String, detail: String) {
+        writeStageResult(root, stage, sha, "passed", detail)
         println("${stage.title} passed on $sha. $detail")
         writeRunSummary(
             root,
@@ -59,6 +60,7 @@ class StageRun(
     private fun failed(stage: PipelineStage, sha: String, error: Exception) {
         val failure = error as? VerificationFailure
         val headline = stageHeadline(error)
+        writeStageResult(root, stage, sha, "failed", headline)
         annotate(Annotation("error", headline, stage.title))
         annotateTestFailures(failure?.testFailures.orEmpty())
         writeRunSummary(
@@ -88,10 +90,60 @@ class StageRun(
         )
     }
 
-    private fun stepSummary(text: String) {
-        env["GITHUB_STEP_SUMMARY"]?.let {
-            Path.of(it).writeText(text, options = arrayOf(CREATE, APPEND))
+    private fun stepSummary(text: String) = appendStepSummary(env, text)
+}
+
+internal fun appendStepSummary(env: Map<String, String>, text: String) {
+    env["GITHUB_STEP_SUMMARY"]?.let {
+        Path.of(it).writeText(text, options = arrayOf(CREATE, APPEND))
+    }
+}
+
+internal fun stageResult(root: Path, stage: PipelineStage): Path =
+    root.resolve("build/pipeline/${stage.key}/result.json")
+
+// Structured stage evidence for agents: which commit, which result, and the one-line headline.
+internal fun writeStageResult(
+    root: Path,
+    stage: PipelineStage,
+    sha: String,
+    result: String,
+    headline: String,
+) {
+    val file = stageResult(root, stage)
+    file.parent.createDirectories()
+    file.writeText(
+        json.encodeToString(
+            JsonObject.serializer(),
+            buildJsonObject {
+                put("stage", stage.title)
+                put("sha", sha)
+                put("result", result)
+                put("headline", headline)
+            },
+        ) + "\n"
+    )
+}
+
+// The composite's last step reports a stage that stopped before it could report itself, such as
+// a failed Xcode selection, so the failed job still has a stage headline and what it blocks.
+internal fun summarizeStage(root: Path, env: Map<String, String>, stage: PipelineStage) {
+    if (stageResult(root, stage).exists()) return
+    when (env["DELIVERY_PHASE_OUTCOME"]) {
+        "failure" -> {
+            val headline =
+                "${stage.title} stopped before its checks reported a result; see the failed step"
+            annotate(Annotation("error", headline, stage.title))
+            appendStepSummary(
+                env,
+                "\n## ${stage.title}: failed\n\n$headline.\n\n### What this blocks\n\n${stage.blocks}\n",
+            )
         }
+        "cancelled" ->
+            appendStepSummary(
+                env,
+                "\n## ${stage.title}: cancelled\n\nThe job was cancelled before the stage reported a result.\n",
+            )
     }
 }
 

@@ -41,21 +41,15 @@ class Signoff(
             "Pull request commit $sha comes from ${source ?: "a deleted repository"}; the Commit stage runs on app runners only for same-repository sources. A maintainer can review it and sign off locally."
         }
         output?.writeText("signed-off=$found\n", options = arrayOf(CREATE, APPEND))
-        println(
-            if (found)
-                "$sha has a successful `$SIGNOFF_CONTEXT` status; the Commit stage passed locally."
-            else "$sha has no successful `$SIGNOFF_CONTEXT` status; run the Commit stage."
+        val outcome =
+            if (found) "has a successful `$SIGNOFF_CONTEXT` status: the Commit stage passed locally"
+            else "has no successful `$SIGNOFF_CONTEXT` status: the Commit stage runs in Actions"
+        println("$sha $outcome.")
+        if (found) writeStageResult(root, PipelineStage.COMMIT, sha, "signed-off", outcome)
+        appendStepSummary(
+            env,
+            "\n## Signoff: ${if (found) "found" else "none"}\n\nCommit `${sha.take(12)}` $outcome.\n",
         )
-        env["GITHUB_STEP_SUMMARY"]?.let {
-            Path.of(it)
-                .writeText(
-                    if (found)
-                        "\n## Signoff: found\n\nCommit `${sha.take(12)}` has a successful `$SIGNOFF_CONTEXT` status, so the Commit stage passed locally on this exact commit.\n"
-                    else
-                        "\n## Signoff: none\n\nCommit `${sha.take(12)}` has no successful `$SIGNOFF_CONTEXT` status, so the Commit stage runs in Actions.\n",
-                    options = arrayOf(CREATE, APPEND),
-                )
-        }
         return found
     }
 

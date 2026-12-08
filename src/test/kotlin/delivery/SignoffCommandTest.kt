@@ -87,6 +87,10 @@ class SignoffCommandTest {
             app(root)
             val found = Remote(listOf("ci/other" to "failure", "signoff" to "success"))
             assertEquals("signed-off=true\n", check(root, found))
+            assertContains(
+                root.resolve("build/pipeline/commit/result.json").readText(),
+                "\"result\": \"signed-off\"",
+            )
             assertEquals(listOf("repos/owner/app/commits/$sha/status?per_page=100"), found.reads)
             for (statuses in
                 listOf(
