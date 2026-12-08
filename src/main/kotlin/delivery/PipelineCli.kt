@@ -17,7 +17,7 @@ import java.nio.file.Path
 // the same options from environment variables in composites. Legacy camelCase modes stay in
 // runTask until they migrate.
 internal object PipelineCli {
-    val nouns = setOf("stage", "signoff")
+    val nouns = setOf("stage", "signoff", "package", "deploy")
 
     fun run(args: List<String>, root: Path, env: Map<String, String>, commands: Commands) {
         val engine = Engine(root, env, commands)
@@ -30,6 +30,16 @@ internal object PipelineCli {
                                 StageSummaryCommand(engine)
                         ),
                     SignoffCommand(engine).subcommands(SignoffCheckCommand(engine)),
+                    Package()
+                        .subcommands(
+                            PackagePrepareCommand(engine),
+                            JobSummaryCommand(DeliveryJob.PACKAGE, engine),
+                        ),
+                    Deploy()
+                        .subcommands(
+                            DeployInternalCommand(engine),
+                            DeploySummaryCommand(engine),
+                        ),
                 )
                 .context { readEnvvar = { env[it] } }
         try {
@@ -47,6 +57,11 @@ internal object PipelineCli {
             }
         }
     }
+
+    private fun requireBranch(branch: String?) =
+        requireNotNull(branch?.takeIf { it.isNotBlank() }) {
+            "Set the integration branch with --branch or DELIVERY_ACTION_BRANCH"
+        }
 
     private class Engine(val root: Path, val env: Map<String, String>, val commands: Commands) {
         fun config(path: String?) =
@@ -122,6 +137,95 @@ internal object PipelineCli {
                 engine.root,
                 engine.env + listOfNotNull(outcome?.let { "DELIVERY_PHASE_OUTCOME" to it }),
                 stage,
+            )
+    }
+
+    private fun CoreCliktCommand.branchOption() =
+        option(
+            "--branch",
+            envvar = "DELIVERY_ACTION_BRANCH",
+            help =
+                "Integration branch whose tip is the only commit delivered, such as main or trunk.",
+        )
+
+    private class Package : CoreNoOpCliktCommand(name = "package") {
+        override fun help(context: Context) =
+            "Sign and seal one package of a Candidate in the shared Pipeline."
+    }
+
+    private class PackagePrepareCommand(private val engine: Engine) :
+        CoreCliktCommand(name = "prepare") {
+        override fun help(context: Context) =
+            "Prove this run's Commit stage and Acceptance stage passed on the pushed commit, then reserve, sign and seal its package. Skips a commit that is no longer the branch tip."
+
+        private val branch by branchOption()
+        private val commit by
+            option(
+                "--commit-configuration",
+                envvar = "DELIVERY_COMMIT_CONFIGURATION",
+                help = "Configuration digest the Commit stage job reported.",
+            )
+        private val acceptance by
+            option(
+                "--acceptance-configuration",
+                envvar = "DELIVERY_ACCEPTANCE_CONFIGURATION",
+                help = "Configuration digest the Acceptance stage job reported.",
+            )
+
+        override fun run() =
+            CandidateDelivery(engine.root, engine.env, engine.commands)
+                .prepare(
+                    requireBranch(branch),
+                    mapOf(PipelineStage.COMMIT to commit, PipelineStage.ACCEPTANCE to acceptance),
+                )
+    }
+
+    private class Deploy : CoreNoOpCliktCommand(name = "deploy") {
+        override fun help(context: Context) = "Deliver a sealed package to an Audience."
+    }
+
+    private class DeployInternalCommand(private val engine: Engine) :
+        CoreCliktCommand(name = "internal") {
+        override fun help(context: Context) =
+            "Upload this run's sealed package to the TestFlight internal group and write its receipt. Never rebuilds; skips a commit that is no longer the branch tip."
+
+        private val branch by branchOption()
+
+        override fun run() =
+            CandidateDelivery(engine.root, engine.env, engine.commands)
+                .deployInternal(requireBranch(branch))
+    }
+
+    private class DeploySummaryCommand(private val engine: Engine) :
+        CoreCliktCommand(name = "summary") {
+        override fun help(context: Context) =
+            "Report a deploy job that stopped before it reported its own result."
+
+        private val audience by argument().choice(mapOf("internal" to DeliveryJob.DEPLOY_INTERNAL))
+        private val outcome by
+            option("--outcome", envvar = "DELIVERY_PHASE_OUTCOME", help = "The job status.")
+
+        override fun run() =
+            summarizeStage(
+                engine.root,
+                engine.env + listOfNotNull(outcome?.let { "DELIVERY_PHASE_OUTCOME" to it }),
+                audience,
+            )
+    }
+
+    private class JobSummaryCommand(private val job: DeliveryJob, private val engine: Engine) :
+        CoreCliktCommand(name = "summary") {
+        override fun help(context: Context) =
+            "Report a ${job.title} job that stopped before it reported its own result."
+
+        private val outcome by
+            option("--outcome", envvar = "DELIVERY_PHASE_OUTCOME", help = "The job status.")
+
+        override fun run() =
+            summarizeStage(
+                engine.root,
+                engine.env + listOfNotNull(outcome?.let { "DELIVERY_PHASE_OUTCOME" to it }),
+                job,
             )
     }
 

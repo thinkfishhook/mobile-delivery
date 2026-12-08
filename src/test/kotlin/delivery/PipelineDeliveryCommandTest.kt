@@ -1,0 +1,301 @@
+package delivery
+
+import java.nio.file.Path
+import kotlin.io.path.*
+import kotlin.test.*
+import kotlinx.serialization.json.*
+import org.junit.Test
+
+// Package and Deploy internal as the shared Pipeline runs them, with GitHub faked at `gh api`.
+class PipelineDeliveryCommandTest {
+    private val sha = "a".repeat(40)
+    private val newer = "b".repeat(40)
+
+    private class Remote(var tip: String, val jobs: List<Pair<String, String>>) {
+        val reads = mutableListOf<String>()
+        val writes = mutableListOf<String>()
+        val commands =
+            RecordingCommands().apply {
+                respond = { call ->
+                    val path = call.args.getOrNull(2).orEmpty().removePrefix("repos/owner/repo/")
+                    when {
+                        call.args.take(2) == listOf("gh", "api") && "--input" in call.args -> {
+                            writes += path
+                            CommandResult(0, "{}", "")
+                        }
+                        call.args.take(2) == listOf("gh", "api") -> {
+                            reads += path.substringBefore('?')
+                            CommandResult(0, read(path.substringBefore('?')).toString(), "")
+                        }
+                        call.args.take(2) == listOf("git", "rev-parse") ->
+                            CommandResult(0, "a".repeat(40), "")
+                        else -> error("Unexpected command ${call.args}")
+                    }
+                }
+            }
+
+        private fun read(path: String): JsonElement =
+            when (path) {
+                "git/ref/heads/trunk" ->
+                    buildJsonObject {
+                        putJsonObject("object") {
+                            put("type", "commit")
+                            put("sha", tip)
+                        }
+                    }
+                "actions/runs/777" ->
+                    buildJsonObject {
+                        put("id", 777)
+                        put("run_attempt", 1)
+                        put("head_sha", "a".repeat(40))
+                        put("event", "push")
+                        put("head_branch", "trunk")
+                        put("path", ".github/workflows/pipeline.yml")
+                        putJsonObject("head_repository") { put("full_name", "owner/repo") }
+                    }
+                "actions/runs/777/attempts/1/jobs" ->
+                    buildJsonObject {
+                        putJsonArray("jobs") {
+                            jobs.forEach { (name, conclusion) ->
+                                addJsonObject {
+                                    put("name", "Pipeline / $name")
+                                    put("conclusion", conclusion)
+                                    put("head_sha", "a".repeat(40))
+                                }
+                            }
+                        }
+                    }
+                else -> error("Unexpected API read $path")
+            }
+    }
+
+    private class Run(val output: String, val error: Throwable?, val root: Path) {
+        val outputs = root.resolve("output").readText()
+        val summary = root.resolve("summary.md").let { if (it.exists()) it.readText() else "" }
+        val errors = output.lines().filter { it.startsWith("::error") }
+    }
+
+    private fun run(
+        root: Path,
+        remote: Remote,
+        vararg args: String,
+        env: Map<String, String> = emptyMap(),
+    ): Run {
+        root.resolve(".github").createDirectories().resolve("delivery.json").apply {
+            if (!exists()) writeText(resource("delivery.json"))
+        }
+        root.resolve("output").writeText("")
+        val base =
+            mapOf(
+                "GITHUB_ACTIONS" to "true",
+                "GITHUB_EVENT_NAME" to "push",
+                "GITHUB_REF" to "refs/heads/trunk",
+                "GITHUB_SHA" to sha,
+                "GITHUB_REPOSITORY" to "owner/repo",
+                "GITHUB_WORKFLOW_REF" to
+                    "owner/repo/.github/workflows/pipeline.yml@refs/heads/trunk",
+                "GITHUB_RUN_ID" to "777",
+                "GITHUB_RUN_ATTEMPT" to "1",
+                "GITHUB_OUTPUT" to root.resolve("output").toString(),
+                "GITHUB_STEP_SUMMARY" to root.resolve("summary.md").toString(),
+                "DELIVERY_ACTION_BRANCH" to "trunk",
+                "DELIVERY_CREDENTIAL_SCOPE" to "repository",
+                "IOS_DELIVERY_ENABLED" to "true",
+                "ASC_KEY_ID" to "SYNTHETICKEY",
+                "ASC_ISSUER_ID" to "00000000-0000-0000-0000-000000000000",
+                "ASC_PRIVATE_KEY" to "synthetic-private-key",
+                "IOS_DISTRIBUTION_P12_BASE64" to "c3ludGhldGlj",
+                "IOS_DISTRIBUTION_P12_PASSWORD" to "synthetic",
+                "IOS_PROFILE_BASE64" to "c3ludGhldGlj",
+                "IOS_RECEIPT_TOKEN" to "synthetic-receipt-token",
+                "DELIVERY_COMMIT_CONFIGURATION" to configurationDigest(config),
+                "DELIVERY_ACCEPTANCE_CONFIGURATION" to configurationDigest(config),
+            )
+        val (output, error) =
+            captured { runTask(arrayOf(*args), root, base + env, remote.commands) }
+        return Run(output, error, root)
+    }
+
+    private val passed = listOf("Commit stage" to "success", "Acceptance stage" to "success")
+
+    @Test
+    fun `a superseded candidate is skipped without reserving anything and never cancels the run`() =
+        temp { root ->
+            val remote = Remote(tip = newer, jobs = passed)
+            val result = run(root, remote, "package", "prepare")
+            assertNull(result.error)
+            assertTrue(result.errors.isEmpty())
+            assertContains(result.output, "::notice title=Package::Skipped: superseded.")
+            assertContains(result.summary, "## Package: skipped: superseded")
+            assertTrue(Regex("packaged<<[^\\n]+\\nfalse").containsMatchIn(result.outputs))
+            assertEquals(listOf("git/ref/heads/trunk"), remote.reads)
+            assertTrue(remote.writes.isEmpty())
+            assertTrue(remote.commands.calls.none { "cancel" in it.args.joinToString(" ") })
+        }
+
+    @Test
+    fun `deploy internal skips a superseded candidate before reading the ledger`() = temp { root ->
+        val remote = Remote(tip = newer, jobs = passed)
+        val result = run(root, remote, "deploy", "internal")
+        assertNull(result.error)
+        assertContains(result.output, "::notice title=Deploy internal::Skipped: superseded.")
+        assertContains(result.summary, "## Deploy internal: skipped: superseded")
+        assertTrue(Regex("published<<[^\\n]+\\nfalse").containsMatchIn(result.outputs))
+        assertEquals(listOf("git/ref/heads/trunk"), remote.reads)
+    }
+
+    @Test
+    fun `a commit whose acceptance stage did not pass is never packaged`() = temp { root ->
+        val remote =
+            Remote(
+                tip = sha,
+                jobs = listOf("Commit stage" to "success", "Acceptance stage" to "failure"),
+            )
+        val result = run(root, remote, "package", "prepare")
+        assertIs<NotACandidate>(result.error)
+        assertTrue(
+            result.errors
+                .first()
+                .startsWith("::error title=Package::Not a Candidate: Acceptance stage")
+        )
+        assertEquals(1, result.errors.size)
+        assertContains(result.summary, "### What this blocks")
+        assertTrue(remote.writes.isEmpty(), "nothing reserved: ${remote.writes}")
+        assertTrue(remote.commands.calls.none { it.args.first() in setOf("xcodebuild", "asc") })
+    }
+
+    @Test
+    fun `the delivery switch is validated exactly and false skips both jobs`() = temp { root ->
+        val remote = Remote(tip = sha, jobs = passed)
+        val disabled =
+            run(root, remote, "package", "prepare", env = mapOf("IOS_DELIVERY_ENABLED" to "false"))
+        assertNull(disabled.error)
+        assertContains(disabled.output, "::notice title=Package::Delivery disabled")
+        assertTrue(remote.commands.calls.isEmpty())
+        val invalid =
+            run(root, remote, "deploy", "internal", env = mapOf("IOS_DELIVERY_ENABLED" to ""))
+        assertIs<OwnerAction>(invalid.error)
+        assertTrue(
+            invalid.errors
+                .first()
+                .startsWith(
+                    "::error title=Deploy internal::Owner action: IOS_DELIVERY_ENABLED must be exactly true or false"
+                )
+        )
+        assertContains(invalid.summary, "Owner: repair what the headline names")
+    }
+
+    @Test
+    fun `missing delivery secrets and an unknown credential scope are owner actions`() =
+        temp { root ->
+            val remote = Remote(tip = sha, jobs = passed)
+            val missing =
+                run(root, remote, "deploy", "internal", env = mapOf("IOS_RECEIPT_TOKEN" to ""))
+            assertTrue(
+                missing.errors.first().startsWith("::error title=Deploy internal::Owner action:")
+            )
+            assertContains(missing.errors.first(), "IOS_RECEIPT_TOKEN")
+            val scope =
+                run(
+                    root,
+                    remote,
+                    "package",
+                    "prepare",
+                    env = mapOf("DELIVERY_CREDENTIAL_SCOPE" to "organization"),
+                )
+            assertContains(scope.errors.first(), "Owner action: credential-scope")
+        }
+
+    @Test
+    fun `package and deploy run only for a push to the integration branch`() = temp { root ->
+        val remote = Remote(tip = sha, jobs = passed)
+        val result =
+            run(
+                root,
+                remote,
+                "package",
+                "prepare",
+                env = mapOf("GITHUB_EVENT_NAME" to "pull_request"),
+            )
+        assertNotNull(result.error)
+        assertTrue(remote.commands.calls.isEmpty())
+    }
+
+    @Test
+    fun `headlines separate owner repairs from failures a rerun can fix`() {
+        val owner =
+            CredentialProblem(
+                "IOS_DISTRIBUTION_P12_BASE64",
+                "Apple Distribution certificate expired on 2026-11-01",
+                "Replace it, then run:\ngh secret set IOS_DISTRIBUTION_P12_BASE64 --env ios-delivery",
+            )
+        assertEquals(
+            "Owner action: Apple Distribution certificate expired on 2026-11-01",
+            deliveryHeadline(DeliveryJob.PACKAGE, owner),
+        )
+        assertEquals(
+            "App Store Connect command failed (HTTP 500); rerun Deploy internal",
+            deliveryHeadline(
+                DeliveryJob.DEPLOY_INTERNAL,
+                AscError(AscErrorKind.INFRASTRUCTURE, 500),
+            ),
+        )
+    }
+
+    @Test
+    fun `an owner credential failure leads with the headline then the owner marker`() =
+        temp { root ->
+            val report =
+                DeliveryReport(
+                    root,
+                    mapOf("GITHUB_STEP_SUMMARY" to root.resolve("s.md").toString()),
+                    DeliveryJob.DEPLOY_INTERNAL,
+                )
+            val (output, _) =
+                captured {
+                    report.failed(
+                        sha,
+                        CredentialProblem(
+                            "IOS_RECEIPT_TOKEN",
+                            "Receipts weren't written: token expired",
+                            "Rotate it",
+                        ),
+                    )
+                }
+            val errors = output.lines().filter { it.startsWith("::error") }
+            assertEquals(
+                listOf(
+                    "::error title=Deploy internal::Owner action: Receipts weren't written: token expired",
+                    "::error title=mobile-delivery-owner::IOS_RECEIPT_TOKEN",
+                ),
+                errors,
+            )
+        }
+
+    @Test
+    fun `a job that stopped before reporting still names itself and what it blocks`() =
+        temp { root ->
+            val summary = root.resolve("summary.md")
+            for ((args, title) in
+                listOf(
+                    arrayOf("package", "summary") to "Package",
+                    arrayOf("deploy", "summary", "internal") to "Deploy internal",
+                )) {
+                val (output, error) =
+                    captured {
+                        runTask(
+                            args,
+                            root,
+                            mapOf(
+                                "GITHUB_STEP_SUMMARY" to summary.toString(),
+                                "DELIVERY_PHASE_OUTCOME" to "failure",
+                            ),
+                            RecordingCommands(),
+                        )
+                    }
+                assertNull(error)
+                assertContains(output, "::error title=$title::$title stopped before it reported")
+                assertContains(summary.readText(), "## $title: failed")
+            }
+        }
+}
