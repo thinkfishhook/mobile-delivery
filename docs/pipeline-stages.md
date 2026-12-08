@@ -7,9 +7,12 @@ the stage name, so a red box says which gate stopped the commit.
 | --- | --- | --- | --- |
 | Commit stage | Format, lint, static analysis, compile, unit tests | Integration | Under about 10 minutes |
 | Acceptance stage | UI and integration tests on the integration tip | Promotion | Newest tip wins |
+| Package | Reserve, sign and seal one package of a Candidate | Deployment | A few minutes |
+| Deploy internal | Upload that sealed package to the TestFlight internal group | — | A few minutes |
 
 The Commit stage gates the merge or push. Slow UI tests never block integration; they
-decide whether the commit is a Candidate that may be promoted.
+decide whether the commit is a Candidate that may be promoted. Only a Candidate is
+packaged, so no build number is reserved for a commit that a newer push superseded.
 
 ## Vocabulary
 
@@ -19,7 +22,7 @@ decide whether the commit is a Candidate that may be promoted.
 | Signoff | A successful `signoff` commit status recording that the Commit stage passed locally on that exact commit | Same | Same |
 | Commit stage | Fast checks that gate integration | Same | Same |
 | Acceptance stage | Slow checks on the integration tip that gate promotion | Same | Same |
-| Package | One signed, sealed build of a verified commit | IPA artifact from `ci.yml` | AAB |
+| Package | One signed, sealed build of a verified commit | IPA artifact from the Pipeline's Package job or `ci.yml` | AAB |
 | Candidate | A commit that passed every stage and may be promoted | — | — |
 | Audience | Who can install a package | TestFlight internal group, then App Store | Internal, closed, open testing, production tracks |
 | Promotion | Moving a Candidate's package to a wider Audience | App Store submission | Track promotion |
@@ -95,30 +98,94 @@ grouped with the other mobile-delivery actions by Dependabot. See the
 jobs:
   pipeline:
     name: Pipeline
-    permissions: { contents: read, statuses: read }
+    permissions: { contents: write, actions: read, checks: read, issues: write, statuses: read }
     uses: thinkfishhook/mobile-delivery/.github/workflows/pipeline.yml@FULL_RELEASE_SHA
     with:
       branch: main
       runner: '"macos-26"'
+      delivery-enabled: ${{ vars.IOS_DELIVERY_ENABLED }}
+      credential-scope: environment
+    secrets:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      # …each named delivery secret, as in the example
 ```
 
-`runner` and the optional `acceptance-runner` are JSON `runs-on` values. The jobs render as
-`Pipeline / Signoff`, `Pipeline / Commit stage` and `Pipeline / Acceptance stage`. Require
-`Pipeline / Commit stage` for merges. The shared jobs check out this repository at the
-called commit with `job.workflow_sha`, which needs runner v2.334.0 or newer. The Pipeline
-takes no secrets, so apps that declare `build_environment` values keep their existing
-verification workflows for now.
+`runner`, and the optional `acceptance-runner` and `package-runner`, are JSON `runs-on`
+values. The jobs render as `Pipeline / Signoff`, `Pipeline / Commit stage`,
+`Pipeline / Acceptance stage`, `Pipeline / Package` and `Pipeline / Deploy internal`.
+Require `Pipeline / Commit stage` for merges. The shared jobs check out this repository at
+the called commit with `job.workflow_sha`, which needs runner v2.334.0 or newer.
+
+The caller job grants the union of the jobs' permissions; each job lowers them to its own
+minimum. The stage jobs read only contents and statuses and never receive a secret or the
+`ios-delivery` environment. Package and Deploy internal are the only jobs that bind the
+named secrets. Pass each secret by its own name; `secrets: inherit` is refused.
+
+`credential-scope` says where the secrets live:
+
+- `environment`: Package and Deploy internal declare the `ios-delivery` environment and read
+  its secrets. GitHub still requires the caller to pass each secret by name; an environment
+  secret takes precedence over a repository secret of the same name.
+- `repository`: repository secrets for private repositories on GitHub Free. The caller may
+  trigger only on `push` to `branches: [<branch>]` and `pull_request`. Read
+  [private repository secrets](private-repository-secrets.md) for the trust boundary.
+
+`build-files` and `embedded-profiles` become the optional `IOS_BUILD_FILES` and
+`IOS_EMBEDDED_PROFILES` secrets, with the same JSON. Apps that declare `build_environment`
+values keep `ci.yml` and `testflight-deploy.yml`: stage commands would need those values,
+and the stage jobs take no secrets. `callerChecks` refuses such a Pipeline caller.
 
 The Acceptance stage runs only for pushes to `branch`, after the Commit stage passes. Its
 concurrency is newest wins: one run and one pending run per branch, and a newer push
-replaces the pending one. Jobs that reserve builds or write receipts keep the strictly
-serialized `ios-delivery` queue.
+replaces the pending one.
+
+## Package and Deploy internal
+
+`Package` needs the Commit stage and the Acceptance stage. Before reserving anything it
+asks the Actions API for this run's jobs and requires both stages to have concluded
+`success` on this exact commit, in the newest attempt that ran them, with the same
+configuration digest Package builds from. `needs:` alone is not trusted. Package then
+reserves, signs and seals the package exactly as `ci.yml` does and retains it for 14 days.
+
+`Deploy internal` needs Package. It uploads only the package this run sealed, found in the
+ledger by this run's identity, re-checks that the commit is still the branch tip right
+before upload, writes the `deploy/testflight/<version>/<build>` receipt and closes a
+red-streak incident, as automatic deployment does. It never rebuilds.
+
+Both jobs run only for a push to `branch` and hold the `ios-delivery` queue shared with
+maintenance and App Store jobs. `delivery-enabled: false` skips both; any value other than
+`true` or `false` fails them with an owner action. A commit that is no longer the branch tip
+is reported as `skipped: superseded`, never cancelled. A failure leads with one headline:
+`Owner action: …` for a credential, switch or secret only the owner can repair, otherwise
+the failure and the job to rerun. Use **Re-run failed jobs**: a Package rerun reuses the
+sealed package and never reserves a second number, and the stages do not run again. An
+independent reporter files the incident issue for each job, as CI's reporter does.
+
+## Move an app from ci.yml and testflight-deploy.yml
+
+1. Wait until no `ci.yml` or `testflight-deploy.yml` run is queued or in progress.
+2. In one pull request, add the [Pipeline caller](../examples/pipeline/.github/workflows/pipeline.yml),
+   split `verification` into stages and delete `ci.yml`. Two producers on the same push
+   would run the UI tests twice and reserve two build numbers. Delete
+   `testflight-deploy.yml` too, or keep it unchanged only for manual branch deployments:
+   without a `Continuous Integration` workflow its `workflow_run` trigger never fires.
+3. Pin every mobile-delivery action and the Pipeline to the same full SHA, then run
+   `mobile-delivery callerChecks`. Keep `maintenance.yml`, `app-store-release.yml` and
+   `app-store-rollout.yml`; they need no change.
+4. Merge with `IOS_DELIVERY_ENABLED=false` first if you want to watch the stages, then set it
+   to `true`. The next trunk push shows Commit stage, Acceptance stage, Package and Deploy
+   internal in one run.
+
+The preparation ledger is shared. Pipeline packages are recorded under the caller workflow,
+such as `.github/workflows/pipeline.yml`, next to earlier `ci.yml` records, and take the
+next free build number; with `build_numbering: commit_count` that is `<count>.<attempt>`.
+Maintenance repairs receipts and reports queued Pipeline runs the same way.
 
 ## Not yet in the Pipeline
 
-- **Package and deployment jobs.** `ci.yml` still verifies every stage before it packages,
-  and `testflight-deploy.yml` still deploys that package. Keep both while adopting the
-  Pipeline for pull requests and stage visibility.
+- **Stage failure incidents.** Package and Deploy internal file incident issues. A red
+  Commit or Acceptance stage on the integration branch shows in the run and its summary but
+  opens no incident, unlike `ci.yml`'s reporter.
 - **AI review severity routing (decided).** A P1 finding means revenue impact: it files a
   `testflight-hold` issue that blocks promotion, not the merge. P2 to P4 findings become
   ordinary tickets. Hosted review today files every finding as an issue that holds nothing.

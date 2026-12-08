@@ -13,7 +13,9 @@ default environment-scoped setup.
 1. Review and copy the appropriate `.github` overlay into the app repository.
    Use [quickstart](examples/quickstart/.github) for marked templates, or start with
    the complete [Xcode](examples/xcode/.github) or [Kotlin Multiplatform](examples/kmp/.github)
-   examples. The [legacy overlay](examples/legacy/.github) is for existing all-in-one callers.
+   examples. The [Pipeline example](examples/pipeline/.github) runs the stages, Package and
+   TestFlight deployment as one shared workflow; see [pipeline stages](docs/pipeline-stages.md).
+   The [legacy overlay](examples/legacy/.github) is for existing all-in-one callers.
    Merge existing workflows and Dependabot rules you still need.
 2. Replace the app identifiers, baseline commit, branch and runner choices, Xcode
    and simulator names, test commands and report paths. Replace each entire marked
@@ -205,6 +207,7 @@ remove it from review in App Store Connect or dispatch a rollout pause.
 ## More
 
 - [Run pipeline stages and sign off commits](docs/pipeline-stages.md)
+- [Move an app to the shared Pipeline](docs/pipeline-stages.md#move-an-app-from-ciyml-and-testflight-deployyml)
 - [Build a signed IPA locally with an existing keychain identity](docs/local-archive.md)
 - [Upgrade from all-in-one delivery](docs/upgrade-v1.1.md)
 - [Install the local pre-push review hook](docs/local-risk-review.md)
