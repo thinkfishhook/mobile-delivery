@@ -35,6 +35,9 @@ tasks.test {
         "maintenance",
         "app-store-release",
         "app-store-rollout",
+        "signoff-check",
+        "commit-stage",
+        "acceptance-stage",
     )
     systemProperty("delivery.root", rootDir.path)
     testLogging { events("failed", "skipped") }

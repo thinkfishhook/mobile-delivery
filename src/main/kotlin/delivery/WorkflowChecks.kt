@@ -7,6 +7,7 @@ class WorkflowChecks {
     fun validate(root: Path) {
         CompositeChecks().validate(root)
         SplitCompositeChecks().validate(root)
+        StageCompositeChecks().validate(root)
         HostedReviewChecks().validate(root)
         root.resolve(".github/workflows").listDirectoryEntries("*.yml").forEach { path ->
             val file = path.fileName.toString()
