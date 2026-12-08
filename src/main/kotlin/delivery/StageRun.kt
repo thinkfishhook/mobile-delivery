@@ -104,13 +104,13 @@ internal fun appendStepSummary(env: Map<String, String>, text: String) {
     }
 }
 
-internal fun stageResult(root: Path, stage: PipelineStage): Path =
+internal fun stageResult(root: Path, stage: PipelineJob): Path =
     root.resolve("build/pipeline/${stage.key}/result.json")
 
 // Structured stage evidence for agents: which commit, which result, and the one-line headline.
 internal fun writeStageResult(
     root: Path,
-    stage: PipelineStage,
+    stage: PipelineJob,
     sha: String,
     result: String,
     headline: String,
@@ -132,12 +132,11 @@ internal fun writeStageResult(
 
 // The composite's last step reports a stage that stopped before it could report itself, such as
 // a failed Xcode selection, so the failed job still has a stage headline and what it blocks.
-internal fun summarizeStage(root: Path, env: Map<String, String>, stage: PipelineStage) {
+internal fun summarizeStage(root: Path, env: Map<String, String>, stage: PipelineJob) {
     if (stageResult(root, stage).exists()) return
     when (env["DELIVERY_PHASE_OUTCOME"]) {
         "failure" -> {
-            val headline =
-                "${stage.title} stopped before its checks reported a result; see the failed step"
+            val headline = stage.stopped
             annotate(Annotation("error", headline, stage.title))
             appendStepSummary(
                 env,
