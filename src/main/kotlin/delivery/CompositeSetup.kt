@@ -34,6 +34,20 @@ internal fun configureComposite(env: Map<String, String>, root: Path = Path.of("
         )
         return
     }
+    // Stage composites run inside the shared Pipeline workflow, where GITHUB_WORKFLOW_REF names the
+    // app's caller while GITHUB_JOB names the shared job; the workflow's checks own their policy.
+    if (name in setOf("commit-stage", "acceptance-stage", "signoff-check")) {
+        writeEnvironment(
+            mapOf("DELIVERY_VALIDATION_MODE" to name, "DELIVERY_COMPOSITE" to "true"),
+            Path.of(env.getValue("GITHUB_ENV")),
+        )
+        if (name != "signoff-check")
+            Path.of(env.getValue("GITHUB_OUTPUT"))
+                .appendText(
+                    "android=${DeliveryConfig.load(root, env).androidPackages.isNotEmpty()}\n"
+                )
+        return
+    }
     if (name in setOf("verify", "select-xcode")) {
         JobPolicy(env + ("DELIVERY_VALIDATION_MODE" to name)).validate(root)
         writeEnvironment(

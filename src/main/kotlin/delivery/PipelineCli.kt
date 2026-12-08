@@ -8,7 +8,9 @@ import com.github.ajalt.clikt.core.CoreNoOpCliktCommand
 import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.core.parse
 import com.github.ajalt.clikt.core.subcommands
+import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.options.option
+import com.github.ajalt.clikt.parameters.types.choice
 import java.nio.file.Path
 
 // Noun-verb commands share one engine between a developer's Mac and Actions: flags locally, and
@@ -22,7 +24,11 @@ internal object PipelineCli {
         val cli =
             Root()
                 .subcommands(
-                    Stage().subcommands(PipelineStage.entries.map { StageCommand(it, engine) }),
+                    Stage()
+                        .subcommands(
+                            PipelineStage.entries.map { StageCommand(it, engine) } +
+                                StageSummaryCommand(engine)
+                        ),
                     SignoffCommand(engine).subcommands(SignoffCheckCommand(engine)),
                 )
                 .context { readEnvvar = { env[it] } }
@@ -100,6 +106,23 @@ internal object PipelineCli {
         override fun run() =
             StageRun(engine.root, engine.config(config), engine.commands, engine.env)
                 .run(stage, engine.sha(sha))
+    }
+
+    private class StageSummaryCommand(private val engine: Engine) :
+        CoreCliktCommand(name = "summary") {
+        override fun help(context: Context) =
+            "Report a stage job that stopped before the stage reported its own result."
+
+        private val stage by argument().choice(PipelineStage.entries.associateBy { it.key })
+        private val outcome by
+            option("--outcome", envvar = "DELIVERY_PHASE_OUTCOME", help = "The job status.")
+
+        override fun run() =
+            summarizeStage(
+                engine.root,
+                engine.env + listOfNotNull(outcome?.let { "DELIVERY_PHASE_OUTCOME" to it }),
+                stage,
+            )
     }
 
     private class SignoffCommand(private val engine: Engine) : CoreCliktCommand(name = "signoff") {
