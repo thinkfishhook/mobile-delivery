@@ -44,7 +44,15 @@ class PipelineWorkflowChecksTest {
         checked(original)
         val jobs = yamlMapping(workflowDocument(original)["jobs"])
         assertEquals(
-            listOf("Signoff", "Commit stage", "Acceptance stage", "Package", "Deploy internal"),
+            listOf(
+                "Signoff",
+                "Commit stage",
+                "Acceptance stage",
+                "Package",
+                "Deploy internal",
+                "Report Package",
+                "Report Deploy internal",
+            ),
             jobs.values.map { yamlMapping(it)["name"] },
         )
     }
@@ -213,6 +221,31 @@ class PipelineWorkflowChecksTest {
             it.replace(
                 "asc-private-key: \${{ secrets.ASC_PRIVATE_KEY }}\n          receipt-token",
                 "asc-private-key: \${{ secrets.ASC_KEY_ID }}\n          receipt-token",
+            )
+        }
+    }
+
+    @Test
+    fun `package and deploy failures reach the independent reporter`() {
+        rejects("report role package") {
+            it.replace("          role: package\n", "          role: ci\n")
+        }
+        rejects("report deploy after every outcome") {
+            it.replace(
+                "    if: always() && needs.deploy.result != 'skipped'\n",
+                "    if: needs.deploy.result == 'failure'\n",
+            )
+        }
+        rejects("Issues write") {
+            it.replace(
+                "    permissions: { contents: read, actions: read, checks: read, issues: write }\n    concurrency: { group: mobile-delivery-reporting",
+                "    permissions: { contents: write, actions: read, checks: read, issues: write }\n    concurrency: { group: mobile-delivery-reporting",
+            )
+        }
+        rejects("secrets reach only") {
+            it.replace(
+                "          operation-job: Package\n",
+                "          operation-job: Package\n          github-token: \${{ secrets.IOS_RECEIPT_TOKEN }}\n",
             )
         }
     }

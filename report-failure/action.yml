@@ -1,11 +1,11 @@
 name: Report delivery operation
-description: Report a completed CI or TestFlight job independently of its engine and checkout.
+description: Report a completed CI, Package or TestFlight job independently of its engine and checkout.
 inputs:
   role:
-    description: ci or deploy.
+    description: ci, package or deploy.
     required: true
   operation-job:
-    description: Exact displayed name of the completed non-matrix operation job.
+    description: Exact displayed name of the completed non-matrix operation job; inside a reusable workflow, the called job's name.
     required: true
   integration-branch:
     description: Existing integration branch, main or trunk.

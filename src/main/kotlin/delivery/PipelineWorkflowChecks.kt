@@ -3,7 +3,21 @@ package delivery
 // Stage composites a reusable workflow may run from its own checkout at the called commit.
 internal const val PIPELINE_CHECKOUT = ".mobile-delivery"
 internal val pipelineComposites =
-    setOf("signoff-check", "commit-stage", "acceptance-stage", "package", "deploy-internal")
+    setOf(
+        "signoff-check",
+        "commit-stage",
+        "acceptance-stage",
+        "package",
+        "deploy-internal",
+        "report-failure",
+    )
+
+// Each delivery job's independent reporter: its role for report-failure.
+private val pipelineReporters =
+    linkedMapOf(
+        "report-package" to ("package" to "package"),
+        "report-deploy" to ("deploy" to "deploy"),
+    )
 
 // Named secrets the Pipeline declares. Only Package and Deploy internal reference them.
 internal val pipelineSecrets =
@@ -108,9 +122,8 @@ internal fun validatePipelineWorkflow(document: Map<*, *>, file: String) {
         "$file: delivery secrets are optional so a disabled Pipeline needs none"
     }
     val jobs = yamlMapping(document["jobs"])
-    require(jobs.keys == stageJobs.keys + deliveryJobs.keys) {
-        "$file: expected jobs ${stageJobs.keys + deliveryJobs.keys}"
-    }
+    val expected = stageJobs.keys + deliveryJobs.keys + pipelineReporters.keys
+    require(jobs.keys == expected) { "$file: expected jobs $expected" }
     // Secrets reach only Package and Deploy internal, each only the ones it uses.
     for ((id, value) in jobs) {
         val references = secretReferences(yamlMapping(value).toString())
@@ -141,6 +154,13 @@ internal fun validatePipelineWorkflow(document: Map<*, *>, file: String) {
         "$file job ${stage.key}: report the verified configuration: outputs: { configuration: \${{ steps.stage.outputs.configuration }} }"
     }
     for ((id, policy) in deliveryJobs) validateDeliveryJob(file, id, policy, yamlMapping(jobs[id]))
+    for ((id, target) in pipelineReporters) validatePipelineReporter(
+        file,
+        id,
+        target.first,
+        target.second,
+        jobs,
+    )
     val commit = yamlMapping(jobs["commit"])
     require(commit["needs"] == "signoff" && commit["runs-on"] == SIGNOFF_RUNNER) {
         "$file job commit: a signed-off commit passes on ubuntu-latest; any other runs the commit stage. Use needs: signoff and runs-on: $SIGNOFF_RUNNER"
@@ -159,6 +179,61 @@ internal fun validatePipelineWorkflow(document: Map<*, *>, file: String) {
             group["group"].toString().contains("inputs.branch")
     ) {
         "$file job acceptance: newest wins: use one branch group, cancel-in-progress: false and no queue"
+    }
+}
+
+// The reporter runs report-failure from the shared checkout, after every outcome of its job but a
+// skip, with no secrets and the reporter's fixed permissions and serialization.
+private fun validatePipelineReporter(
+    file: String,
+    id: String,
+    operation: String,
+    role: String,
+    jobs: Map<*, *>,
+) {
+    val location = "$file job $id"
+    val job = yamlMapping(jobs[id])
+    require(
+        job["needs"] == operation && job["if"] == "always() && needs.$operation.result != 'skipped'"
+    ) {
+        "$location: report $operation after every outcome: needs: $operation, if: always() && needs.$operation.result != 'skipped'"
+    }
+    require(job["runs-on"] == "ubuntu-latest" && job["environment"] == null) {
+        "$location: report on ubuntu-latest without the ios-delivery environment"
+    }
+    require(
+        job["permissions"] ==
+            mapOf(
+                "contents" to "read",
+                "actions" to "read",
+                "checks" to "read",
+                "issues" to "write",
+            )
+    ) {
+        "$location: reporter permissions must be exactly Contents/Actions/Checks read and Issues write"
+    }
+    require(
+        job["concurrency"] ==
+            mapOf(
+                "group" to "mobile-delivery-reporting",
+                "queue" to "max",
+                "cancel-in-progress" to false,
+            )
+    ) {
+        "$location: serialize reporters with mobile-delivery-reporting, queue: max, cancel-in-progress: false"
+    }
+    val steps = workflowSteps(job)
+    require(steps.size == 2) { "$location: check out the shared pipeline, then report" }
+    validateStageSteps(file, id, "report-failure", steps)
+    require(
+        steps.last()["with"] ==
+            mapOf(
+                "role" to role,
+                "operation-job" to yamlMapping(jobs[operation])["name"],
+                "integration-branch" to "\${{ inputs.branch }}",
+            )
+    ) {
+        "$location: report role $role for the ${yamlMapping(jobs[operation])["name"]} job on inputs.branch"
     }
 }
 
@@ -240,7 +315,7 @@ private fun validateStageSteps(
     ) {
         "$location: check out \${{ job.workflow_repository }} at \${{ job.workflow_sha }} without persisted credentials"
     }
-    if (id != "signoff") {
+    if (id != "signoff" && !id.startsWith("report-")) {
         val app = steps.indexOfFirst { step ->
             step["uses"].toString().startsWith("actions/checkout@") &&
                 (step["with"] as? Map<*, *>)?.get("path") == null

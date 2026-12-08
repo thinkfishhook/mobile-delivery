@@ -149,3 +149,33 @@ test('owner classification added after ordinary failure preserves triage and a m
   assert.equal(f.issues.length, 1);
   assert.equal(f.issues[0].state, 'closed');
 });
+
+test('pipeline package and deploy jobs are found under the caller job name and reported from the push itself', async () => {
+  const pkg = fixture({ role: 'package' });
+  pkg.jobs[0].name = 'Pipeline / Package';
+  pkg.jobs.push({ id: 2, name: 'Pipeline / Commit stage', conclusion: 'success', steps: [] });
+  pkg.options.operationJob = 'Package';
+  pkg.run.path = '.github/workflows/pipeline.yml';
+  assert.equal((await reportDelivery(pkg.options)).outcome, 'recorded');
+  assert.match(pkg.issues[0].title, /^Package pipeline operation failed on trunk/);
+  assert.match(pkg.issues[0].body, /Rerun Package/);
+  const deploy = fixture({ role: 'deploy' });
+  deploy.jobs[0].name = 'Pipeline / Deploy internal';
+  deploy.options.operationJob = 'Deploy internal';
+  deploy.run.path = '.github/workflows/pipeline.yml';
+  await reportDelivery(deploy.options);
+  assert.match(deploy.issues[0].body, new RegExp(`at ${sha}`));
+  assert.match(deploy.issues[0].body, /Mode: pipeline; deploy/);
+  deploy.jobs[0].conclusion = 'success';
+  deploy.annotations.push({ annotation_level: 'notice', title: 'mobile-delivery-confirmed', message: sha });
+  await reportDelivery(deploy.options);
+  assert.equal(deploy.issues[0].state, 'closed');
+  const ambiguous = fixture({ role: 'package' });
+  ambiguous.jobs[0].name = 'Pipeline / Package';
+  ambiguous.jobs.push({ id: 3, name: 'Other / Package', conclusion: 'failure', steps: [] });
+  ambiguous.options.operationJob = 'Package';
+  await assert.rejects(reportDelivery(ambiguous.options), /exactly one/);
+  const foreign = fixture({ role: 'package', branch: 'feature' });
+  foreign.options.integrationBranch = 'trunk';
+  await assert.rejects(reportDelivery(foreign.options), /integration push/);
+});

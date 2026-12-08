@@ -234,3 +234,48 @@ jobs:
           asc-issuer-id: ${{ secrets.ASC_ISSUER_ID }}
           asc-private-key: ${{ secrets.ASC_PRIVATE_KEY }}
           receipt-token: ${{ secrets.IOS_RECEIPT_TOKEN }}
+  report-package:
+    name: Report Package
+    # Incident issues for Package failures, independent of the engine, as CI's reporter does.
+    needs: package
+    if: always() && needs.package.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read, actions: read, checks: read, issues: write }
+    concurrency: { group: mobile-delivery-reporting, queue: max, cancel-in-progress: false }
+    steps:
+      - name: Check out the shared pipeline at the called commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .mobile-delivery
+          persist-credentials: false
+      - name: Report the Package job
+        uses: ./.mobile-delivery/report-failure
+        with:
+          role: package
+          operation-job: Package
+          integration-branch: ${{ inputs.branch }}
+  report-deploy:
+    name: Report Deploy internal
+    needs: deploy
+    if: always() && needs.deploy.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read, actions: read, checks: read, issues: write }
+    concurrency: { group: mobile-delivery-reporting, queue: max, cancel-in-progress: false }
+    steps:
+      - name: Check out the shared pipeline at the called commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .mobile-delivery
+          persist-credentials: false
+      - name: Report the Deploy internal job
+        uses: ./.mobile-delivery/report-failure
+        with:
+          role: deploy
+          operation-job: Deploy internal
+          integration-branch: ${{ inputs.branch }}
