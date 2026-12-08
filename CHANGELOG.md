@@ -26,6 +26,23 @@ format. Releases use [Semantic Versioning](https://semver.org/).
   passes the Commit stage on Linux; other commits run it on the app's runner. Acceptance
   runs on integration pushes, newest tip wins. Failures name the stage, the failing tests
   and what they block. See [pipeline stages](docs/pipeline-stages.md).
+- `Package` and `Deploy internal` jobs in the shared `Pipeline`, so one run per integration
+  push shows Commit stage, Acceptance stage, Package and Deploy internal, and UI tests run
+  once. Package packages only a Candidate: it checks this run's stage jobs through the
+  Actions API before reserving a number. Deploy internal uploads only that sealed package
+  and re-checks the branch tip before upload. A superseded commit is skipped, not cancelled.
+  Only these jobs bind secrets, from the `ios-delivery` environment or repository secrets
+  (`credential-scope`). New `package prepare` and `deploy internal` commands, `package` and
+  `deploy-internal` composites, and Package and Deploy internal incident reporting. The
+  [example](examples/pipeline/.github) replaces `ci.yml` and `testflight-deploy.yml`; see the
+  [migration steps](docs/pipeline-stages.md#move-an-app-from-ciyml-and-testflight-deployyml).
+
+### Changed
+
+- Pipeline callers grant `contents: write, actions: read, checks: read, issues: write,
+  statuses: read`, pass `delivery-enabled` and `credential-scope`, and name the job
+  `Pipeline`. The reporter accepts role `package` and finds a reusable workflow's job by
+  its own name.
 
 ### Removed
 
