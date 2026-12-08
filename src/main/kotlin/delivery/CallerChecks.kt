@@ -41,6 +41,23 @@ class CallerChecks {
             val document = workflowDocument(path.readText())
             for ((name, value) in yamlMapping(document["jobs"])) {
                 val job = yamlMapping(value)
+                val workflow = job["uses"]?.toString()
+                if (workflow != null && workflow.startsWith("$repository/")) {
+                    val match =
+                        requireNotNull(
+                            Regex(
+                                    "${Regex.escape(repository)}/\\.github/workflows/([a-z-]+)\\.ya?ml@([a-f0-9]{40})"
+                                )
+                                .matchEntire(workflow)
+                        ) {
+                            "${path.name}: pin the shared workflow to a full immutable SHA"
+                        }
+                    require(match.groupValues[1] == "pipeline") {
+                        "${path.name}: unknown shared workflow ${match.groupValues[1]}"
+                    }
+                    pins += match.groupValues[2]
+                    validatePipelineCaller(path.name, name.toString(), document, job)
+                }
                 for (step in workflowSteps(job)) {
                     val reference = step["uses"]?.toString() ?: continue
                     if (!reference.startsWith("$repository/")) continue
@@ -132,6 +149,61 @@ class CallerChecks {
         }
         require(pins.size == 1) {
             "Use one coherent full SHA for all shared actions; found ${pins.size} pins"
+        }
+    }
+
+    // The shared Pipeline needs no secrets, reads statuses for signoff and runs pushes only from
+    // integration branches, so receipt tags and untrusted pull_request_target code never run it.
+    private fun validatePipelineCaller(
+        file: String,
+        name: String,
+        document: Map<*, *>,
+        job: Map<*, *>,
+    ) {
+        val caller = "$file job $name"
+        require(job["secrets"] == null) {
+            "$caller: the Pipeline needs no secrets; remove secrets: from the caller job"
+        }
+        val permissions = linkedMapOf("contents" to "read", "statuses" to "read")
+        val effective =
+            if (job.containsKey("permissions")) job["permissions"] else document["permissions"]
+        require(effective == permissions) {
+            "$caller: permissions must be exactly { contents: read, statuses: read }"
+        }
+        val triggers =
+            (document["on"] ?: document[true]).let {
+                when (it) {
+                    is Map<*, *> -> it
+                    is List<*> -> it.associateWith { null }
+                    else -> mapOf(it to null)
+                }
+            }
+        require("pull_request_target" !in triggers) {
+            "$caller: run the Pipeline on pull_request, never pull_request_target"
+        }
+        val inputs = (job["with"] as? Map<*, *>).orEmpty()
+        val branch = inputs["branch"]?.toString()
+        val branches = ((triggers["push"] as? Map<*, *>)?.get("branches") as? List<*>).orEmpty()
+        require(
+            "push" !in triggers ||
+                (branches.isNotEmpty() && (triggers["push"] as Map<*, *>)["tags"] == null)
+        ) {
+            "$caller: filter Pipeline pushes to integration branches so receipt tags cannot run it"
+        }
+        require(!branch.isNullOrBlank() && ("push" !in triggers || branch in branches)) {
+            "$caller: with: branch must name the integration branch the push trigger filters"
+        }
+        val runner = runCatching {
+            Json.parseToJsonElement(inputs["runner"].toString())
+        }
+            .getOrNull()
+        require(
+            runner is JsonPrimitive && runner.isString ||
+                runner is JsonArray &&
+                    runner.isNotEmpty() &&
+                    runner.all { it is JsonPrimitive && it.isString }
+        ) {
+            "$caller: with: runner must be a JSON runs-on value such as '\"macos-26\"' or '[\"self-hosted\", \"macOS\"]'"
         }
     }
 }

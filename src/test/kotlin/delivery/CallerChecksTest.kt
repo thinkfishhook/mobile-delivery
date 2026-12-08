@@ -86,6 +86,53 @@ class CallerChecksTest {
         }
 
     @Test
+    fun `pipeline example calls the shared workflow with one pin and read-only permissions`() =
+        temp { root ->
+            val repository = Path.of(System.getProperty("delivery.root"))
+            val example = repository.resolve("examples/pipeline/.github")
+            val workflow = root.resolve(".github/workflows/pipeline.yml")
+            workflow.parent.createDirectories()
+            example.resolve("delivery.json").copyTo(root.resolve(".github/delivery.json"))
+            val original = example.resolve("workflows/pipeline.yml").readText()
+            workflow.writeText(original)
+            CallerChecks().validate(root)
+            val pin = Regex("pipeline\\.yml@([a-f0-9]{40})").find(original)!!.groupValues[1]
+            for ((change, problem) in
+                listOf(
+                    original.replace("pipeline.yml@$pin", "pipeline.yml@v1") to
+                        "full immutable SHA",
+                    original.replace("pipeline.yml@$pin", "release.yml@$pin") to
+                        "unknown shared workflow",
+                    original.replace("    with:\n", "    secrets: inherit\n    with:\n") to
+                        "no secrets",
+                    original.replace(
+                        "permissions: { contents: read, statuses: read }",
+                        "permissions: { contents: write, statuses: read }",
+                    ) to "permissions",
+                    original.replace("  pull_request:\n", "  pull_request_target:\n") to
+                        "pull_request_target",
+                    original.replace("  push:\n    branches: [main]\n", "  push:\n") to "branches",
+                    original.replace("      branch: main\n", "      branch: release\n") to "branch",
+                    original.replace("runner: '\"macos-26\"'", "runner: macos-26") to "JSON",
+                )) {
+                assertNotEquals(original, change)
+                workflow.writeText(change)
+                val failure = assertFails { CallerChecks().validate(root) }
+                assertContains(failure.message.orEmpty(), problem)
+            }
+            workflow.writeText(original)
+            root
+                .resolve(".github/workflows/maintenance.yml")
+                .writeText(
+                    repository
+                        .resolve("examples/xcode/.github/workflows/maintenance.yml")
+                        .readText()
+                )
+            val failure = assertFails { CallerChecks().validate(root) }
+            assertContains(failure.message.orEmpty(), "one coherent full SHA")
+        }
+
+    @Test
     fun `native and KMP examples pass caller policy and reject unsafe manual deployment`() =
         temp { root ->
             val repository = Path.of(System.getProperty("delivery.root"))

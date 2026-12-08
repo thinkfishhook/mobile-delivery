@@ -59,6 +59,25 @@ class StagedVerificationConfigTest {
     }
 
     @Test
+    fun `the pipeline example keeps UI tests out of the commit stage`() {
+        val verification =
+            DeliveryConfig.parse(
+                    java.nio.file.Path.of(System.getProperty("delivery.root"))
+                        .resolve("examples/pipeline/.github/delivery.json")
+                        .readText()
+                )
+                .verification
+        assertEquals(
+            listOf("build/tests/UnitTests.xcresult"),
+            verification.checks(PipelineStage.COMMIT).testReports,
+        )
+        assertEquals(
+            listOf("build/tests/UITests.xcresult"),
+            verification.checks(PipelineStage.ACCEPTANCE).testReports,
+        )
+    }
+
+    @Test
     fun `a staged configuration may omit the acceptance stage`() {
         val verification =
             DeliveryConfig.parse(

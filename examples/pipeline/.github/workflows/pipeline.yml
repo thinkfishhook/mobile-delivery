@@ -1,0 +1,19 @@
+name: Pipeline
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  pipeline:
+    name: Pipeline
+    permissions: { contents: read, statuses: read }
+    # CHANGE ME: pin the first mobile-delivery release that contains pipeline.yml, using the
+    # same full SHA as the app's other mobile-delivery actions.
+    uses: thinkfishhook/mobile-delivery/.github/workflows/pipeline.yml@0000000000000000000000000000000000000000
+    with:
+      branch: main
+      runner: '"macos-26"' # CHANGE ME: JSON runs-on value, such as '["self-hosted", "macOS"]'
