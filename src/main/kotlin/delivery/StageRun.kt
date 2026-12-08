@@ -42,7 +42,12 @@ class StageRun(
                 .sumOf { it.jsonObject.getValue("tests").jsonPrimitive.int }
         }
             .getOrDefault(0)
-        passed(stage, sha, "${checks.commands.size} commands passed; $tests tests passed.")
+        fun count(number: Int, noun: String) = "$number $noun${if (number == 1) "" else "s"}"
+        passed(
+            stage,
+            sha,
+            "${count(checks.commands.size, "command")} passed; ${count(tests, "test")} passed.",
+        )
     }
 
     private fun passed(stage: PipelineStage, sha: String, detail: String) {

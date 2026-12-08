@@ -124,6 +124,7 @@ class PipelineStageCommandTest {
             assertEquals(listOf(subject), fixture.worktrees)
             assertNotEquals(root, fixture.ran.single().second)
             assertContains(summary.readText(), "## Commit stage: passed")
+            assertContains(summary.readText(), "1 command passed; 1 test passed.")
             assertTrue(root.resolve("build/pipeline/commit/tests.json").exists())
         }
 
