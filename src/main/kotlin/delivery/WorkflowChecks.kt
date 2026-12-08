@@ -13,6 +13,9 @@ class WorkflowChecks {
             val file = path.fileName.toString()
             val doc = workflowDocument(path.readText())
             require(doc["env"] == null) { "$file: credentials belong to steps" }
+            // The shared Pipeline runs stage composites from its own checkout at the called commit.
+            val pipeline = isPipelineWorkflow(doc)
+            if (pipeline) validatePipelineWorkflow(doc, file)
             yamlMapping(doc["jobs"]).forEach { (name, value) ->
                 val job = yamlMapping(value)
                 if (
@@ -43,6 +46,9 @@ class WorkflowChecks {
                         require(
                             localComposite ||
                                 action in setOf("./report-failure", "./ai-review") ||
+                                (pipeline &&
+                                    action.removePrefix("./$PIPELINE_CHECKOUT/") in
+                                        pipelineComposites) ||
                                 Regex("[\\w./-]+@[a-f0-9]{40}").matches(action)
                         ) {
                             "$file: $action is not pinned to a full commit SHA"
