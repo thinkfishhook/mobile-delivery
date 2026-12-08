@@ -26,9 +26,10 @@ internal fun redStreakDetails(
     val failedCommands =
         summary.failingCommand?.command?.let(::setOf)
             ?: summary.failures.mapNotNull { it.command }.toSet()
-    val selected = config.verification.commands.filter { it.joinToString(" ") in failedCommands }
+    val selected =
+        config.verification.combined().commands.filter { it.joinToString(" ") in failedCommands }
     val reports =
-        (config.verification.testReports + summary.failures.mapNotNull { it.report })
+        (config.verification.combined().testReports + summary.failures.mapNotNull { it.report })
             .distinct()
             .filter { output.resolve("$sha/verification/$it").exists() }
             .map { "delivery/$sha/verification/$it" }

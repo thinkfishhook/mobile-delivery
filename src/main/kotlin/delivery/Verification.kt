@@ -32,18 +32,22 @@ class Verification(
         }
     }
 
-    override fun verify(source: Path, output: Path) {
+    // Every configured stage runs in pipeline order as one gate before packaging.
+    override fun verify(source: Path, output: Path) =
+        verify(source, output, config.verification.combined())
+
+    fun verify(source: Path, output: Path, checks: StageChecks) {
         output.createDirectories()
         checkEnvironment()
         val log = output.resolve("verification.log")
         log.writeText("")
-        val reports = config.verification.testReports.map { it to TestReport.resolve(source, it) }
+        val reports = checks.testReports.map { it to TestReport.resolve(source, it) }
         // Reports from an earlier run must not stand in for this one.
         reports.forEach { (_, report) -> report.path.toFile().deleteRecursively() }
         val totals = linkedMapOf<String, TestTotals>()
         val reportCommands = mutableMapOf<String, String>()
         try {
-            config.verification.commands.forEach { command ->
+            checks.commands.forEach { command ->
                 log.appendText("Running ${command.joinToString(" ")}\n")
                 val before = reports.associate { (name, report) ->
                     name to report.path.reportSnapshot()
@@ -151,7 +155,7 @@ class Verification(
                 )
             throw error
         } finally {
-            (reports.map { it.first } + config.verification.evidence).forEach {
+            (reports.map { it.first } + checks.evidence).forEach {
                 val folder = source.resolve(it)
                 if (folder.exists())
                     folder.toFile().copyRecursively(output.resolve(it).toFile(), overwrite = true)

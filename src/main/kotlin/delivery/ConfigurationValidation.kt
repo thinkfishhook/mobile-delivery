@@ -33,28 +33,58 @@ internal fun configurationProblems(text: String, archiveOnly: Boolean = false): 
         if (!Regex("[a-z0-9-]+").matches(it))
             problems += "incident_marker may use only lowercase letters, digits and dashes"
     }
-    (value("verification.commands") as? JsonArray)?.let { commands ->
-        if (commands.isEmpty() || commands.any { (it as? JsonArray)?.isEmpty() == true })
-            problems += "verification.commands needs at least one non-empty command"
-    }
-    (value("verification.test_reports") as? JsonArray)?.let {
-        if (it.isEmpty())
-            problems +=
-                "verification.test_reports needs at least one report: delivery requires passing tests"
-    }
-    for (path in
-        listOf("verification.test_reports", "verification.evidence", "release_notes.directory")) {
-        val node = value(path)
-        val paths = if (node is JsonArray) node.toList() else listOfNotNull(node)
-        paths.forEachIndexed { index, entry ->
-            val name =
-                (entry as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return@forEachIndexed
-            if (name.isBlank() || name.startsWith('/') || ".." in name.split('/'))
+    (value("verification") as? JsonObject)?.let { problems += verificationProblems(it) }
+    problems += repositoryPathProblems(value("release_notes.directory"), "release_notes.directory")
+    return problems
+}
+
+// Legacy flat verification is one commit stage; explicit stages replace it entirely.
+private fun verificationProblems(verification: JsonObject): List<String> {
+    val stages = verification["stages"]?.takeIf { it != JsonNull }
+    if (stages == null)
+        return listOf("commands", "test_reports")
+            .filter { it !in verification }
+            .map { "verification.$it is missing" } + stageProblems(verification, "verification")
+    val problems = mutableListOf<String>()
+    if (listOf("commands", "test_reports", "evidence").any { it in verification })
+        problems += STAGES_REPLACE_LEGACY
+    val reports = mutableMapOf<String, PipelineStage>()
+    for (stage in PipelineStage.entries) {
+        val checks = (stages as? JsonObject)?.get(stage.key) as? JsonObject ?: continue
+        val path = "verification.stages.${stage.key}"
+        problems += stageProblems(checks, path)
+        (checks["test_reports"] as? JsonArray)?.forEachIndexed { index, entry ->
+            val name = (entry as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val earlier = name?.let { reports.putIfAbsent(it, stage) }
+            if (earlier != null)
                 problems +=
-                    "$path${if (node is JsonArray) "[$index]" else ""} must be a path inside the repository"
+                    "$path.test_reports[$index] is also a ${earlier.title.lowercase()} report; give each stage its own report path"
         }
     }
     return problems
+}
+
+private fun stageProblems(checks: JsonObject, path: String): List<String> = buildList {
+    (checks["commands"] as? JsonArray)?.let { commands ->
+        if (commands.isEmpty() || commands.any { (it as? JsonArray)?.isEmpty() == true })
+            add("$path.commands needs at least one non-empty command")
+    }
+    (checks["test_reports"] as? JsonArray)?.let {
+        if (it.isEmpty())
+            add("$path.test_reports needs at least one report: delivery requires passing tests")
+    }
+    addAll(repositoryPathProblems(checks["test_reports"], "$path.test_reports"))
+    addAll(repositoryPathProblems(checks["evidence"], "$path.evidence"))
+}
+
+private fun repositoryPathProblems(node: JsonElement?, path: String): List<String> {
+    val paths = if (node is JsonArray) node.toList() else listOfNotNull(node)
+    return paths.mapIndexedNotNull { index, entry ->
+        val name = (entry as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (name != null && (name.isBlank() || name.startsWith('/') || ".." in name.split('/')))
+            "$path${if (node is JsonArray) "[$index]" else ""} must be a path inside the repository"
+        else null
+    }
 }
 
 private fun validateShape(

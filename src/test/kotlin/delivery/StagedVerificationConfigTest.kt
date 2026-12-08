@@ -1,0 +1,201 @@
+package delivery
+
+import kotlin.io.path.*
+import kotlin.test.*
+import kotlinx.serialization.json.*
+import org.junit.Test
+
+class StagedVerificationConfigTest {
+    private fun withVerification(verification: JsonObject) = buildJsonObject {
+        json.parseToJsonElement(resource("delivery.json")).jsonObject.forEach { (k, v) ->
+            put(k, v)
+        }
+        put("verification", verification)
+    }
+        .toString()
+
+    private fun stage(command: String, report: String, evidence: String? = null) = buildJsonObject {
+        putJsonArray("commands") { addJsonArray { add(command) } }
+        putJsonArray("test_reports") { add(report) }
+        if (evidence != null) putJsonArray("evidence") { add(evidence) }
+    }
+
+    private val staged =
+        withVerification(
+            buildJsonObject {
+                putJsonObject("stages") {
+                    put("commit", stage("unit-tests", "build/unit", "build/lint"))
+                    put("acceptance", stage("ui-tests", "build/ui.xcresult", "build/ui-logs"))
+                }
+            }
+        )
+
+    @Test
+    fun `legacy flat verification is the whole commit stage with an empty acceptance stage`() {
+        val legacy = config.verification
+        assertNull(legacy.stages)
+        assertEquals(legacy.commands, legacy.checks(PipelineStage.COMMIT).commands)
+        assertEquals(legacy.testReports, legacy.checks(PipelineStage.COMMIT).testReports)
+        assertEquals(legacy.evidence, legacy.checks(PipelineStage.COMMIT).evidence)
+        assertTrue(legacy.checks(PipelineStage.ACCEPTANCE).isEmpty())
+        assertEquals(legacy.checks(PipelineStage.COMMIT), legacy.combined())
+    }
+
+    @Test
+    fun `staged verification keeps each stage and combines them commit first`() {
+        val verification = DeliveryConfig.parse(staged).verification
+        assertEquals(
+            listOf(listOf("unit-tests")),
+            verification.checks(PipelineStage.COMMIT).commands,
+        )
+        assertEquals(
+            listOf("build/ui.xcresult"),
+            verification.checks(PipelineStage.ACCEPTANCE).testReports,
+        )
+        val combined = verification.combined()
+        assertEquals(listOf(listOf("unit-tests"), listOf("ui-tests")), combined.commands)
+        assertEquals(listOf("build/unit", "build/ui.xcresult"), combined.testReports)
+        assertEquals(listOf("build/lint", "build/ui-logs"), combined.evidence)
+    }
+
+    @Test
+    fun `a staged configuration may omit the acceptance stage`() {
+        val verification =
+            DeliveryConfig.parse(
+                    withVerification(
+                        buildJsonObject {
+                            putJsonObject("stages") { put("commit", stage("unit", "build/unit")) }
+                        }
+                    )
+                )
+                .verification
+        assertTrue(verification.checks(PipelineStage.ACCEPTANCE).isEmpty())
+        assertEquals(listOf(listOf("unit")), verification.combined().commands)
+    }
+
+    @Test
+    fun `legacy verification keeps its existing encoding and configuration digest`() {
+        val encoded =
+            json.encodeToString(
+                VerificationConfig.serializer(),
+                VerificationConfig(listOf(listOf("test")), listOf("build/unit")),
+            )
+        assertEquals(
+            """
+            {
+                "commands": [
+                    [
+                        "test"
+                    ]
+                ],
+                "test_reports": [
+                    "build/unit"
+                ],
+                "evidence": []
+            }
+            """
+                .trimIndent(),
+            encoded,
+        )
+    }
+
+    @Test
+    fun `invalid staged shapes are refused with the setting to change`() {
+        val cases =
+            mapOf(
+                buildJsonObject {
+                    putJsonArray("commands") { addJsonArray { add("unit") } }
+                    putJsonArray("test_reports") { add("build/unit") }
+                    putJsonObject("stages") { put("commit", stage("unit", "build/unit")) }
+                } to
+                    "verification.stages replaces verification.commands, verification.test_reports and verification.evidence",
+                buildJsonObject {
+                    putJsonArray("evidence") { add("build/logs") }
+                    putJsonObject("stages") { put("commit", stage("unit", "build/unit")) }
+                } to
+                    "verification.stages replaces verification.commands, verification.test_reports and verification.evidence",
+                buildJsonObject { putJsonObject("stages") {} } to
+                    "verification.stages.commit.commands is missing",
+                buildJsonObject {
+                    putJsonObject("stages") {
+                        put("commit", stage("unit", "build/unit"))
+                        put("integration", stage("ui", "build/ui"))
+                    }
+                } to "verification.stages.integration is unknown",
+                buildJsonObject {
+                    putJsonObject("stages") {
+                        put("commit", stage("unit", "build/unit"))
+                        putJsonObject("acceptance") {
+                            putJsonArray("commands") {}
+                            putJsonArray("test_reports") { add("build/ui") }
+                        }
+                    }
+                } to "verification.stages.acceptance.commands needs at least one non-empty command",
+                buildJsonObject {
+                    putJsonObject("stages") {
+                        putJsonObject("commit") {
+                            putJsonArray("commands") { addJsonArray { add("unit") } }
+                            putJsonArray("test_reports") {}
+                        }
+                    }
+                } to
+                    "verification.stages.commit.test_reports needs at least one report: delivery requires passing tests",
+                buildJsonObject {
+                    putJsonObject("stages") {
+                        put("commit", stage("unit", "build/unit"))
+                        put("acceptance", stage("ui", "build/unit"))
+                    }
+                } to
+                    "verification.stages.acceptance.test_reports[0] is also a commit stage report; give each stage its own report path",
+                buildJsonObject {
+                    putJsonObject("stages") {
+                        put("commit", stage("unit", "build/unit", "../outside"))
+                    }
+                } to "verification.stages.commit.evidence[0] must be a path inside the repository",
+                buildJsonObject {} to "verification.commands is missing",
+            )
+        for ((verification, problem) in cases) {
+            val failure = assertFails { DeliveryConfig.parse(withVerification(verification)) }
+            assertContains(failure.message.orEmpty(), ".github/delivery.json: $problem")
+        }
+    }
+
+    @Test
+    fun `verify runs the commit stage then the acceptance stage as one gate`() = temp { source ->
+        val ran = mutableListOf<String>()
+        val commands =
+            RecordingCommands().apply {
+                respond = { call ->
+                    when (val name = call.args.first()) {
+                        "uname" -> CommandResult(0, "arm64", "")
+                        "xcodebuild" -> CommandResult(0, "Xcode ${config.xcode}", "")
+                        else -> {
+                            ran += name
+                            source
+                                .resolve(if (name == "unit-tests") "build/unit" else "build/ui")
+                                .createDirectories()
+                                .resolve("TEST-results.xml")
+                                .writeText("<testsuite tests=\"1\"/>")
+                            CommandResult(0, "", "")
+                        }
+                    }
+                }
+            }
+        val parsed =
+            DeliveryConfig.parse(
+                withVerification(
+                    buildJsonObject {
+                        putJsonObject("stages") {
+                            put("commit", stage("unit-tests", "build/unit"))
+                            put("acceptance", stage("ui-tests", "build/ui"))
+                        }
+                    }
+                )
+            )
+        Verification(parsed, commands, emptyMap()).verify(source, source.resolve("evidence"))
+        assertEquals(listOf("unit-tests", "ui-tests"), ran)
+        val totals = source.resolve("evidence/tests.json").readText()
+        assertContains(totals, "build/unit")
+        assertContains(totals, "build/ui")
+    }
+}

@@ -10,6 +10,9 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 
+internal const val STAGES_REPLACE_LEGACY =
+    "verification.stages replaces verification.commands, verification.test_reports and verification.evidence; move them into verification.stages.commit"
+
 // Every delivery job shares this environment and queued concurrency group; the group is the run
 // lock. Concurrency groups are per repository, so apps never queue behind each other.
 const val DELIVERY_ENVIRONMENT = "ios-delivery"
@@ -49,8 +52,9 @@ data class XcodeApp(
     @SerialName("embedded_targets") val embeddedTargets: List<ProvisionedTarget> = emptyList(),
 )
 
+// The checks one pipeline stage runs on a clean snapshot of the commit.
 @Serializable
-data class VerificationConfig(
+data class StageChecks(
     // Each command runs in order in a clean snapshot of the commit, without deployment secrets.
     val commands: List<List<String>>,
     // JUnit report directories (TEST-*.xml) or .xcresult bundles the commands write. Each must
@@ -58,7 +62,50 @@ data class VerificationConfig(
     @SerialName("test_reports") val testReports: List<String>,
     // Extra directories kept with the run's evidence.
     val evidence: List<String> = emptyList(),
+) {
+    fun isEmpty() = commands.isEmpty() && testReports.isEmpty() && evidence.isEmpty()
+
+    operator fun plus(other: StageChecks) =
+        StageChecks(
+            commands + other.commands,
+            testReports + other.testReports,
+            evidence + other.evidence,
+        )
+
+    companion object {
+        val NONE = StageChecks(emptyList(), emptyList())
+    }
+}
+
+@Serializable
+data class VerificationStages(
+    // Fast checks that gate integration: format, lint, static analysis, compile, unit tests.
+    val commit: StageChecks,
+    // Slow UI and integration tests that gate promotion of the integration tip.
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val acceptance: StageChecks? = null,
 )
+
+// Either the legacy flat list, which is all commit stage, or explicit stages. Legacy fields keep
+// their encoding so existing verification receipts keep the same configuration digest.
+@Serializable
+data class VerificationConfig(
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val commands: List<List<String>> = emptyList(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("test_reports")
+    val testReports: List<String> = emptyList(),
+    val evidence: List<String> = emptyList(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val stages: VerificationStages? = null,
+) {
+    fun checks(stage: PipelineStage): StageChecks =
+        when (stage) {
+            PipelineStage.COMMIT -> stages?.commit ?: StageChecks(commands, testReports, evidence)
+            PipelineStage.ACCEPTANCE -> stages?.acceptance ?: StageChecks.NONE
+        }
+
+    // Every stage in pipeline order: the single gate verification has always been.
+    fun combined(): StageChecks =
+        PipelineStage.entries.fold(StageChecks.NONE) { all, stage -> all + checks(stage) }
+}
 
 @Serializable
 data class ReleaseNotes(
@@ -130,13 +177,31 @@ data class DeliveryConfig(
         require(buildFiles.distinctBy { it.path.lowercase() }.size == buildFiles.size) {
             "Duplicate build_files destination"
         }
-        require(verification.commands.isNotEmpty() && verification.commands.none { it.isEmpty() }) {
-            "verification.commands needs at least one non-empty command"
+        require(
+            verification.stages == null ||
+                (verification.commands.isEmpty() &&
+                    verification.testReports.isEmpty() &&
+                    verification.evidence.isEmpty())
+        ) {
+            STAGES_REPLACE_LEGACY
         }
-        require(verification.testReports.isNotEmpty()) {
-            "verification.test_reports needs at least one report: delivery requires passing tests"
+        listOfNotNull(
+                verification.checks(PipelineStage.COMMIT),
+                verification.stages?.acceptance,
+            )
+            .forEach { checks ->
+                require(checks.commands.isNotEmpty() && checks.commands.none { it.isEmpty() }) {
+                    "verification commands need at least one non-empty command"
+                }
+                require(checks.testReports.isNotEmpty()) {
+                    "verification test_reports need at least one report: delivery requires passing tests"
+                }
+            }
+        val all = verification.combined()
+        require(verification.stages == null || all.testReports.distinct() == all.testReports) {
+            "Each verification stage needs its own test report paths"
         }
-        (verification.testReports + verification.evidence + releaseNotes.directory).forEach {
+        (all.testReports + all.evidence + releaseNotes.directory).forEach {
             require(it.isNotBlank() && !it.startsWith("/") && ".." !in it.split('/')) {
                 "$it must be a path inside the repository"
             }
