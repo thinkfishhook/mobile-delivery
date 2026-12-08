@@ -1,0 +1,262 @@
+package delivery
+
+import java.io.ByteArrayOutputStream
+import java.io.PrintStream
+import java.nio.file.Path
+import kotlin.io.path.*
+import kotlin.test.*
+import kotlinx.serialization.json.*
+import org.junit.Test
+
+private val subject = "c".repeat(40)
+
+// A clean pipeline checkout: app commands write JUnit reports into the snapshot they run in.
+internal class StageApp(private val failing: Map<String, String> = emptyMap()) {
+    val ran = mutableListOf<Pair<String, Path?>>()
+    val worktrees = mutableListOf<String>()
+    val commands =
+        RecordingCommands().apply {
+            respond = { call ->
+                when (val name = call.args.first()) {
+                    "uname" -> CommandResult(0, "arm64", "")
+                    "xcodebuild" -> CommandResult(0, "Xcode ${config.xcode}", "")
+                    "git" -> {
+                        if (call.args.getOrNull(1) == "worktree" && call.args[2] == "add") {
+                            Path.of(call.args[4]).createDirectories()
+                            worktrees += call.args.last()
+                        }
+                        CommandResult(
+                            0,
+                            if (call.args.getOrNull(1) == "rev-parse") subject else "",
+                            "",
+                        )
+                    }
+                    else -> {
+                        ran += name to call.cwd
+                        val report = call.args.getOrNull(1)
+                        if (report != null) {
+                            val failure = failing[name]
+                            call.cwd!!
+                                .resolve(report)
+                                .createDirectories()
+                                .resolve("TEST-$name.xml")
+                                .writeText(
+                                    if (failure == null) "<testsuite tests=\"1\"/>"
+                                    else
+                                        """<testsuite tests="2" failures="1"><testcase classname="com.example.LoginTests" name="signIn"><failure message="$failure"/></testcase><testcase classname="com.example.LoginTests" name="signOut"/></testsuite>"""
+                                )
+                        }
+                        CommandResult(if (name in failing) 65 else 0, "", "")
+                    }
+                }
+            }
+        }
+}
+
+internal fun stagedConfiguration(acceptance: Boolean = true) = buildJsonObject {
+    json.parseToJsonElement(resource("delivery.json")).jsonObject.forEach { (k, v) ->
+        if (k != "verification") put(k, v)
+    }
+    putJsonObject("verification") {
+        putJsonObject("stages") {
+            putJsonObject("commit") {
+                putJsonArray("commands") {
+                    addJsonArray {
+                        add("unit-tests")
+                        add("build/unit")
+                    }
+                }
+                putJsonArray("test_reports") { add("build/unit") }
+            }
+            if (acceptance)
+                putJsonObject("acceptance") {
+                    putJsonArray("commands") {
+                        addJsonArray {
+                            add("ui-tests")
+                            add("build/ui")
+                        }
+                    }
+                    putJsonArray("test_reports") { add("build/ui") }
+                }
+        }
+    }
+}
+    .toString()
+
+internal fun captured(action: () -> Unit): Pair<String, Throwable?> {
+    val output = ByteArrayOutputStream()
+    val original = System.out
+    System.setOut(PrintStream(output, true))
+    val error =
+        try {
+            action()
+            null
+        } catch (failure: Exception) {
+            failure
+        } finally {
+            System.setOut(original)
+        }
+    return output.toString() to error
+}
+
+class PipelineStageCommandTest {
+    private fun app(root: Path, text: String = stagedConfiguration()) {
+        root.resolve(".github").createDirectories().resolve("delivery.json").writeText(text)
+    }
+
+    @Test
+    fun `commit stage runs only commit checks in a clean snapshot of the exact commit`() =
+        temp { root ->
+            app(root)
+            val fixture = StageApp()
+            val summary = root.resolve("summary.md")
+            val (_, error) =
+                captured {
+                    runTask(
+                        arrayOf("stage", "commit", "--sha", subject),
+                        root,
+                        mapOf("GITHUB_STEP_SUMMARY" to summary.toString()),
+                        fixture.commands,
+                    )
+                }
+            assertNull(error)
+            assertEquals(listOf("unit-tests"), fixture.ran.map { it.first })
+            assertEquals(listOf(subject), fixture.worktrees)
+            assertNotEquals(root, fixture.ran.single().second)
+            assertContains(summary.readText(), "## Commit stage: passed")
+            assertTrue(root.resolve("build/pipeline/commit/tests.json").exists())
+        }
+
+    @Test
+    fun `acceptance stage runs the slow checks and legacy configuration has none`() = temp { root ->
+        app(root)
+        val fixture = StageApp()
+        runTask(
+            arrayOf("stage", "acceptance"),
+            root,
+            mapOf("DELIVERY_SHA" to subject),
+            fixture.commands,
+        )
+        assertEquals(listOf("ui-tests"), fixture.ran.map { it.first })
+
+        app(root, resource("delivery.json"))
+        val legacy = StageApp()
+        val summary = root.resolve("summary.md")
+        runTask(
+            arrayOf("stage", "acceptance", "--sha", subject),
+            root,
+            mapOf("GITHUB_STEP_SUMMARY" to summary.toString()),
+            legacy.commands,
+        )
+        assertEquals(emptyList(), legacy.ran)
+        assertContains(summary.readText(), "## Acceptance stage: passed")
+        assertContains(summary.readText(), "No acceptance stage checks are configured")
+    }
+
+    @Test
+    fun `a failing stage names the stage, the failing test and what it blocks`() = temp { root ->
+        app(root)
+        val fixture = StageApp(failing = mapOf("ui-tests" to "Expected the home screen"))
+        val summary = root.resolve("summary.md")
+        val (stdout, error) =
+            captured {
+                runTask(
+                    arrayOf("stage", "acceptance", "--sha", subject),
+                    root,
+                    mapOf("GITHUB_STEP_SUMMARY" to summary.toString()),
+                    fixture.commands,
+                )
+            }
+        assertNotNull(error)
+        val annotations = stdout.lines().filter { it.startsWith("::error") }
+        assertEquals(
+            "::error title=Acceptance stage::1 failing test: LoginTests.signIn",
+            annotations.first(),
+        )
+        assertTrue(annotations.size <= 10)
+        val text = summary.readText()
+        assertContains(text, "## Acceptance stage: failed")
+        assertContains(text, "### What this blocks")
+        assertContains(text, "This commit is not a Candidate; no TestFlight build from it.")
+        assertContains(text, "Expected the home screen")
+        val run =
+            json.parseToJsonElement(root.resolve("build/delivery/run-summary.json").readText())
+        assertEquals("failed", run.jsonObject.getValue("runHealth").jsonPrimitive.content)
+        assertEquals(
+            "com.example.LoginTests.signIn",
+            run.jsonObject
+                .getValue("testFailures")
+                .jsonArray
+                .single()
+                .jsonObject
+                .getValue("test")
+                .jsonPrimitive
+                .content,
+        )
+    }
+
+    @Test
+    fun `a failing command without tests is the commit stage headline`() = temp { root ->
+        app(
+            root,
+            stagedConfiguration(acceptance = false)
+                .replace(
+                    """["unit-tests","build/unit"]""",
+                    """["lint"],["unit-tests","build/unit"]""",
+                ),
+        )
+        val fixture = StageApp(failing = mapOf("lint" to ""))
+        val (stdout, error) =
+            captured {
+                runTask(
+                    arrayOf("stage", "commit", "--sha", subject),
+                    root,
+                    emptyMap(),
+                    fixture.commands,
+                )
+            }
+        assertNotNull(error)
+        assertContains(stdout, "::error title=Commit stage::lint failed (exit 65)\n")
+        assertEquals(listOf("lint"), fixture.ran.map { it.first })
+    }
+
+    @Test
+    fun `pull request stages use the head commit the developer signs off`() = temp { root ->
+        app(root)
+        val head = "d".repeat(40)
+        val event =
+            root.resolve("event.json").apply {
+                writeText(
+                    """{"pull_request":{"head":{"sha":"$head","repo":{"full_name":"owner/app"}}}}"""
+                )
+            }
+        val fixture = StageApp()
+        runTask(
+            arrayOf("stage", "commit"),
+            root,
+            mapOf(
+                "GITHUB_EVENT_NAME" to "pull_request",
+                "GITHUB_EVENT_PATH" to event.toString(),
+                "GITHUB_SHA" to "e".repeat(40),
+            ),
+            fixture.commands,
+        )
+        assertEquals(listOf(head), fixture.worktrees)
+    }
+
+    @Test
+    fun `stage usage errors explain the valid commands`() = temp { root ->
+        app(root)
+        val failure = assertFails {
+            runTask(arrayOf("stage", "integration"), root, emptyMap(), RecordingCommands())
+        }
+        assertContains(failure.message.orEmpty(), "commit")
+        assertContains(failure.message.orEmpty(), "acceptance")
+    }
+
+    @Test
+    fun `short test names drop packages and test bundle targets`() {
+        assertEquals("LoginTests.signIn", shortTestName("com.example.app.LoginTests.signIn"))
+        assertEquals("LoginTests/testSignIn()", shortTestName("AppUITests/LoginTests/testSignIn()"))
+    }
+}

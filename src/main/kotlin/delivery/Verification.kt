@@ -11,6 +11,8 @@ class Verification(
     private val commands: Commands,
     private val env: Map<String, String>,
     private val tailLines: Int = 200,
+    // Stage runs annotate their own headline before the failing tests.
+    private val annotateTests: Boolean = true,
 ) : BuildOperations {
     init {
         require(tailLines > 0) { "Output tail line count must be positive" }
@@ -138,7 +140,7 @@ class Verification(
                                 emptyList()
                             }
                     }
-            annotateTestFailures(failures)
+            if (annotateTests) annotateTestFailures(failures)
             log.appendText("Verification failed: ${error.displayMessage()}\n")
             if (error is VerificationFailure)
                 throw VerificationFailure(

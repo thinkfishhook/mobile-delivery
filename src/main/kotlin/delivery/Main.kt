@@ -25,6 +25,10 @@ internal fun runTask(
     commands: Commands,
 ) {
     val mode = args.firstOrNull() ?: error("Specify a delivery task")
+    if (mode in PipelineCli.nouns) {
+        PipelineCli.run(args.toList(), root, env, commands)
+        return
+    }
     when (mode) {
         "archive-local" -> {
             localArchive(args.drop(1), root, env, commands)
