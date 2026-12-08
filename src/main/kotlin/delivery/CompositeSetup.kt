@@ -53,12 +53,14 @@ internal fun configureComposite(env: Map<String, String>, root: Path = Path.of("
     }
     // Package and Deploy internal run in the shared Pipeline after its stages. The workflow's
     // checks
-    // own their job policy; the engine re-checks the switch, event, branch tip and stage proof.
+    // own their job policy; the app's caller is re-checked here, and the engine re-checks the
+    // switch, event, branch tip and stage proof.
     if (name in setOf("package", "deploy-internal")) {
         val branch =
             requireNotNull(env["DELIVERY_ACTION_BRANCH"]?.takeIf { it.isNotBlank() }) {
                 "Set the integration branch"
             }
+        validatePipelineRun(root, env)
         writeEnvironment(
             mapOf(
                 "DELIVERY_VALIDATION_MODE" to name,

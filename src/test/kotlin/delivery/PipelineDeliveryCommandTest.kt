@@ -321,6 +321,12 @@ class PipelineDeliveryCommandTest {
                 )
                 assertContains(output.readText(), "configuration=${configurationDigest(config)}\n")
             }
+            val example =
+                Path.of(System.getProperty("delivery.root"))
+                    .resolve("examples/pipeline/.github/workflows/pipeline.yml")
+            example.copyTo(
+                root.resolve(".github/workflows").createDirectories().resolve("pipeline.yml")
+            )
             for (action in listOf("package", "deploy-internal")) {
                 val environment = root.resolve("$action-env").createFile()
                 runTask(
@@ -330,7 +336,9 @@ class PipelineDeliveryCommandTest {
                         "ACTION_PATH" to "/tool/$action",
                         "GITHUB_ENV" to environment.toString(),
                         "GITHUB_OUTPUT" to root.resolve("$action-output").createFile().toString(),
-                        "DELIVERY_ACTION_BRANCH" to "trunk",
+                        "GITHUB_WORKFLOW_REF" to
+                            "owner/app/.github/workflows/pipeline.yml@refs/heads/main",
+                        "DELIVERY_ACTION_BRANCH" to "main",
                         "IOS_DELIVERY_ENABLED" to "true",
                         "DELIVERY_CREDENTIAL_SCOPE" to "environment",
                     ),
@@ -341,10 +349,27 @@ class PipelineDeliveryCommandTest {
                     listOf(
                         action,
                         "DELIVERY_ACTION_BRANCH",
-                        "trunk",
+                        "main",
                         "IOS_DELIVERY_ENABLED",
                         "DELIVERY_CREDENTIAL_SCOPE",
                     )) assertContains(text, expected)
+            }
+            assertFails {
+                runTask(
+                    arrayOf("configureComposite"),
+                    root,
+                    mapOf(
+                        "ACTION_PATH" to "/tool/package",
+                        "GITHUB_ENV" to root.resolve("rejected-env").createFile().toString(),
+                        "GITHUB_OUTPUT" to root.resolve("rejected-output").createFile().toString(),
+                        "GITHUB_WORKFLOW_REF" to
+                            "owner/app/.github/workflows/pipeline.yml@refs/heads/main",
+                        "DELIVERY_ACTION_BRANCH" to "release",
+                        "IOS_DELIVERY_ENABLED" to "true",
+                        "DELIVERY_CREDENTIAL_SCOPE" to "environment",
+                    ),
+                    RecordingCommands(),
+                )
             }
         }
 }

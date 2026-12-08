@@ -56,7 +56,7 @@ class CallerChecks {
                         "${path.name}: unknown shared workflow ${match.groupValues[1]}"
                     }
                     pins += match.groupValues[2]
-                    validatePipelineCaller(path.name, name.toString(), document, job)
+                    validatePipelineCaller(path.name, name.toString(), document, job, buildNames)
                 }
                 for (step in workflowSteps(job)) {
                     val reference = step["uses"]?.toString() ?: continue
@@ -151,59 +151,155 @@ class CallerChecks {
             "Use one coherent full SHA for all shared actions; found ${pins.size} pins"
         }
     }
+}
 
-    // The shared Pipeline needs no secrets, reads statuses for signoff and runs pushes only from
-    // integration branches, so receipt tags and untrusted pull_request_target code never run it.
-    private fun validatePipelineCaller(
-        file: String,
-        name: String,
-        document: Map<*, *>,
-        job: Map<*, *>,
-    ) {
-        val caller = "$file job $name"
-        require(job["secrets"] == null) {
-            "$caller: the Pipeline needs no secrets; remove secrets: from the caller job"
-        }
-        val permissions = linkedMapOf("contents" to "read", "statuses" to "read")
-        val effective =
-            if (job.containsKey("permissions")) job["permissions"] else document["permissions"]
-        require(effective == permissions) {
-            "$caller: permissions must be exactly { contents: read, statuses: read }"
-        }
-        val triggers =
-            (document["on"] ?: document[true]).let {
-                when (it) {
-                    is Map<*, *> -> it
-                    is List<*> -> it.associateWith { null }
-                    else -> mapOf(it to null)
-                }
+// The caller job grants the union of the shared jobs' permissions; each shared job lowers them to
+// its own minimum. Package writes the ledger; the reporters read checks; signoff reads statuses.
+internal val pipelineCallerPermissions =
+    linkedMapOf(
+        "contents" to "write",
+        "actions" to "read",
+        "checks" to "read",
+        "issues" to "write",
+        "statuses" to "read",
+    )
+
+private val requiredPipelineSecrets =
+    pipelineSecrets.keys - setOf("IOS_BUILD_FILES", "IOS_EMBEDDED_PROFILES")
+
+// A shared Pipeline caller: named secrets only, the switch from the repository variable, an
+// explicit
+// credential scope, and pushes only from integration branches, so receipt tags and untrusted
+// pull_request_target code never run it.
+internal fun validatePipelineCaller(
+    file: String,
+    name: String,
+    document: Map<*, *>,
+    job: Map<*, *>,
+    buildEnvironment: List<String> = emptyList(),
+) {
+    val caller = "$file job $name"
+    require(job["name"] == "Pipeline") {
+        "$caller: name the caller job Pipeline so its jobs read Pipeline / Commit stage"
+    }
+    require(buildEnvironment.isEmpty()) {
+        "$caller: the Pipeline passes no secrets to stage commands; apps that declare build_environment keep their existing CI and deploy workflows"
+    }
+    val effective =
+        if (job.containsKey("permissions")) job["permissions"] else document["permissions"]
+    require(effective == pipelineCallerPermissions) {
+        "$caller: permissions must be exactly { ${pipelineCallerPermissions.entries.joinToString(", ") { "${it.key}: ${it.value}" }} }; each shared job lowers them to its minimum"
+    }
+    val triggers =
+        (document["on"] ?: document[true]).let {
+            when (it) {
+                is Map<*, *> -> it
+                is List<*> -> it.associateWith { null }
+                else -> mapOf(it to null)
             }
-        require("pull_request_target" !in triggers) {
-            "$caller: run the Pipeline on pull_request, never pull_request_target"
         }
-        val inputs = (job["with"] as? Map<*, *>).orEmpty()
-        val branch = inputs["branch"]?.toString()
-        val branches = ((triggers["push"] as? Map<*, *>)?.get("branches") as? List<*>).orEmpty()
+    require("pull_request_target" !in triggers) {
+        "$caller: run the Pipeline on pull_request, never pull_request_target"
+    }
+    val inputs = (job["with"] as? Map<*, *>).orEmpty()
+    val branch = inputs["branch"]?.toString()
+    val push = triggers["push"] as? Map<*, *>
+    val branches = (push?.get("branches") as? List<*>).orEmpty()
+    require("push" !in triggers || (branches.isNotEmpty() && push?.get("tags") == null)) {
+        "$caller: filter Pipeline pushes to integration branches so receipt tags cannot run it"
+    }
+    require(!branch.isNullOrBlank() && ("push" !in triggers || branch in branches)) {
+        "$caller: with: branch must name the integration branch the push trigger filters"
+    }
+    val runner = runCatching { Json.parseToJsonElement(inputs["runner"].toString()) }.getOrNull()
+    require(
+        runner is JsonPrimitive && runner.isString ||
+            runner is JsonArray &&
+                runner.isNotEmpty() &&
+                runner.all { it is JsonPrimitive && it.isString }
+    ) {
+        "$caller: with: runner must be a JSON runs-on value such as '\"macos-26\"' or '[\"self-hosted\", \"macOS\"]'"
+    }
+    val switch = inputs["delivery-enabled"]
+    require(switch == "\${{ vars.IOS_DELIVERY_ENABLED }}" || switch == "false") {
+        "$caller: with: delivery-enabled must be \${{ vars.IOS_DELIVERY_ENABLED }}, or 'false' for stages only"
+    }
+    val scope = inputs["credential-scope"]
+    require(scope in credentialScopes) {
+        "$caller: with: credential-scope must be environment or repository"
+    }
+    val secrets = job["secrets"]
+    require(secrets != "inherit") {
+        "$caller: pass the named delivery secrets, never secrets: inherit"
+    }
+    require(secrets != null || switch == "false") {
+        "$caller: pass the named delivery secrets the Pipeline declares, or set delivery-enabled: 'false'"
+    }
+    val named = (secrets as? Map<*, *>).orEmpty()
+    require(secrets == null || secrets is Map<*, *>) { "$caller: secrets must map named secrets" }
+    require(named.keys.all { it in pipelineSecrets.keys }) {
+        "$caller: the Pipeline declares only the secrets ${pipelineSecrets.keys}"
+    }
+    require(secrets == null || requiredPipelineSecrets.all { named[it] == "\${{ secrets.$it }}" }) {
+        "$caller: bind each delivery secret by its own name, such as ASC_KEY_ID: \${{ secrets.ASC_KEY_ID }}"
+    }
+    require(
+        named.values.none {
+            Regex("github[.]token|GITHUB_TOKEN|\\bvars[.]").containsMatchIn(it.toString())
+        }
+    ) {
+        "$caller: delivery secrets carry only named secrets"
+    }
+    named.values.forEach { secretReferences(it.toString()) }
+    if (scope == "repository") {
+        // Repository secrets have no environment branch rules: only the filtered integration
+        // push may run the jobs that bind them.
+        require(triggers.keys.all { it in setOf("push", "pull_request") }) {
+            "$caller: repository-scoped credentials allow only push and pull_request triggers"
+        }
         require(
-            "push" !in triggers ||
-                (branches.isNotEmpty() && (triggers["push"] as Map<*, *>)["tags"] == null)
+            branches == listOf(branch) &&
+                push?.get("branches-ignore") == null &&
+                push?.get("tags-ignore") == null
         ) {
-            "$caller: filter Pipeline pushes to integration branches so receipt tags cannot run it"
+            "$caller: repository-scoped credentials require push: { branches: [$branch] }"
         }
-        require(!branch.isNullOrBlank() && ("push" !in triggers || branch in branches)) {
-            "$caller: with: branch must name the integration branch the push trigger filters"
+    }
+}
+
+// Package and Deploy internal re-check the app's caller at run time, as jobPolicy does for the
+// legacy callers: the caller file is the app workflow named by GITHUB_WORKFLOW_REF.
+internal fun validatePipelineRun(root: Path, env: Map<String, String>) {
+    val file =
+        requireNotNull(workflowFile(env["GITHUB_WORKFLOW_REF"])) {
+            "The Pipeline requires GITHUB_WORKFLOW_REF naming the app's caller workflow"
         }
-        val runner = runCatching {
-            Json.parseToJsonElement(inputs["runner"].toString())
+    val document = workflowDocument(root.resolve(".github/workflows/$file").readText())
+    val callers =
+        yamlMapping(document["jobs"]).filter { (_, value) ->
+            Regex("[\\w.-]+/[\\w.-]+/\\.github/workflows/pipeline\\.ya?ml@[a-f0-9]{40}")
+                .matches(yamlMapping(value)["uses"].toString())
         }
-            .getOrNull()
-        require(
-            runner is JsonPrimitive && runner.isString ||
-                runner is JsonArray &&
-                    runner.isNotEmpty() &&
-                    runner.all { it is JsonPrimitive && it.isString }
-        ) {
-            "$caller: with: runner must be a JSON runs-on value such as '\"macos-26\"' or '[\"self-hosted\", \"macOS\"]'"
-        }
+    require(callers.size == 1) {
+        ".github/workflows/$file: call the shared Pipeline from exactly one SHA-pinned job"
+    }
+    val (name, value) = callers.entries.single()
+    val job = yamlMapping(value)
+    val configuration = root.resolve(".github/delivery.json")
+    val buildNames =
+        if (configuration.exists())
+            Json.parseToJsonElement(configuration.readText())
+                .jsonObject["build_environment"]
+                ?.jsonArray
+                ?.map { it.jsonPrimitive.content }
+                .orEmpty()
+        else emptyList()
+    validatePipelineCaller(file, name.toString(), document, job, buildNames)
+    val inputs = yamlMapping(job["with"])
+    require(
+        inputs["branch"] == env["DELIVERY_ACTION_BRANCH"] &&
+            inputs["credential-scope"] == env["DELIVERY_CREDENTIAL_SCOPE"]
+    ) {
+        ".github/workflows/$file: the caller's branch and credential-scope differ from this run's"
     }
 }
