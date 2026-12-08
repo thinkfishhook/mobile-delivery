@@ -15,6 +15,22 @@ format. Releases use [Semantic Versioning](https://semver.org/).
   as version `26.12.01`, build `9.1`. After upload, App Store Connect reported
   `processingState=VALID` and `buildAudienceType=INTERNAL_ONLY`. Apple restricts
   this audience to internal testing. [Apple’s build audience definitions](https://developer.apple.com/documentation/appstoreconnectapi/buildaudiencetype)
+- Pipeline stages: `verification.stages` splits checks into a Commit stage that gates
+  integration and an Acceptance stage that gates promotion. The flat list remains the
+  whole Commit stage, and existing verification still runs every stage before packaging.
+- `mobile-delivery stage commit`, `stage acceptance`, `signoff` and `signoff check` run the
+  same way locally and in Actions. Signoff posts a `signoff` commit status after the
+  Commit stage passes on a clean snapshot of the exact pushed commit.
+- A shared `Pipeline` workflow with `Signoff`, `Commit stage` and `Acceptance stage` jobs,
+  their composites and an [example caller](examples/pipeline/.github). A signed-off commit
+  passes the Commit stage on Linux; other commits run it on the app's runner. Acceptance
+  runs on integration pushes, newest tip wins. Failures name the stage, the failing tests
+  and what they block. See [pipeline stages](docs/pipeline-stages.md).
+
+### Removed
+
+- The retired Connector review prototype modules and their tests. Issues it published
+  keep their native evidence when hosted review updates them.
 
 ## [1.2.0] - 2026-11-28
 

@@ -204,6 +204,7 @@ remove it from review in App Store Connect or dispatch a rollout pause.
 
 ## More
 
+- [Run pipeline stages and sign off commits](docs/pipeline-stages.md)
 - [Build a signed IPA locally with an existing keychain identity](docs/local-archive.md)
 - [Upgrade from all-in-one delivery](docs/upgrade-v1.1.md)
 - [Install the local pre-push review hook](docs/local-risk-review.md)
