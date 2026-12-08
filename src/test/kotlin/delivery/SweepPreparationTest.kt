@@ -28,6 +28,21 @@ class SweepPreparationTest {
         }
 
     @Test
+    fun `maintenance repairs and audits a Pipeline-produced receipt like a CI one`() =
+        temp { output ->
+            val world = World(output)
+            val preparation = twoComponentPreparation(".github/workflows/pipeline.yml")
+            addTestableBuild(world, preparation)
+            val sweep =
+                world.sweepWithPreparation(
+                    PreparationRecord(preparation, preparedManifest(preparation))
+                )
+            assertFalse(sweep.run(preparation.request.sha).broken)
+            assertEquals(preparation, world.tags.read(tag(preparation))!!.preparation)
+            assertFalse(sweep.run(preparation.request.sha, audit = true).broken)
+        }
+
+    @Test
     fun `sweep confirms the restricted audience before repairing an internal only receipt`() =
         temp { output ->
             val world = World(output)
@@ -145,8 +160,14 @@ class SweepPreparationTest {
             )
         }
 
-    private fun twoComponentPreparation() =
-        Preparation(preparationRequest(), MarketingVersion("26.09.01"), BuildNumber("234.1"))
+    private fun twoComponentPreparation(workflow: String = ".github/workflows/ci.yml") =
+        Preparation(
+            preparationRequest().let {
+                it.copy(producer = it.producer.copy(workflow = workflow))
+            },
+            MarketingVersion("26.09.01"),
+            BuildNumber("234.1"),
+        )
 
     private fun tag(preparation: Preparation) =
         "deploy/testflight/${preparation.version}/${preparation.number}"

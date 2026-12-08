@@ -14,13 +14,20 @@ internal fun actionWorkflowRoles(text: String, repository: String): Set<String> 
             "app-store-rollout" to "app-store-release",
         )
     val composite = Regex("${Regex.escape(repository)}/([a-z-]+)@[^\\s@]+")
+    // The shared Pipeline's Package job produces CI-verified packages, as the ci action does.
+    val pipeline =
+        Regex("${Regex.escape(repository)}/\\.github/workflows/pipeline\\.ya?ml@[^\\s@]+")
     val jobs = yamlMapping(workflowDocument(text)["jobs"])
     return jobs.values
         .flatMap { value ->
-            workflowSteps(yamlMapping(value)).mapNotNull { step ->
-                val uses = step["uses"]?.toString().orEmpty()
-                composite.matchEntire(uses)?.groupValues?.get(1)?.let(compositeRoles::get)
-            }
+            val job = yamlMapping(value)
+            val called =
+                listOfNotNull("ci".takeIf { pipeline.matches(job["uses"]?.toString().orEmpty()) })
+            called +
+                workflowSteps(job).mapNotNull { step ->
+                    val uses = step["uses"]?.toString().orEmpty()
+                    composite.matchEntire(uses)?.groupValues?.get(1)?.let(compositeRoles::get)
+                }
         }
         .toSet()
 }
