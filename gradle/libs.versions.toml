@@ -1,9 +1,11 @@
 [versions]
+clikt = "5.2.1"
 detekt = "2.0.0-alpha.6"
 kotlin = "2.4.20"
 serialization = "1.11.0"
 
 [libraries]
+clikt-core = { module = "com.github.ajalt.clikt:clikt-core", version.ref = "clikt" }
 kotlin-testJunit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 

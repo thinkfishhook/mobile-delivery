@@ -8,6 +8,7 @@ plugins {
 kotlin { jvmToolchain(21) }
 
 dependencies {
+    implementation(libs.clikt.core)
     implementation(libs.kotlinx.serialization.json)
     implementation("org.yaml:snakeyaml:2.4")
     testImplementation(libs.kotlin.testJunit)

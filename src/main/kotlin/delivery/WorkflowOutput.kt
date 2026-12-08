@@ -76,7 +76,7 @@ internal fun failureTable(failures: List<TestFailure>): String {
     }
 }
 
-private fun summaryCell(value: String): String =
+internal fun summaryCell(value: String): String =
     value
         .replace("&", "&amp;")
         .replace("<", "&lt;")

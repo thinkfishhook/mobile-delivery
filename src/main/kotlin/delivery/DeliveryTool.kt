@@ -474,16 +474,23 @@ data class RunSummary(
     val verificationFailureKind: FailureKind? = null,
 )
 
-internal fun writeRunSummary(root: Path, env: Map<String, String>, summary: RunSummary) {
+internal fun writeRunSummary(
+    root: Path,
+    env: Map<String, String>,
+    summary: RunSummary,
+    // Stage runs write their own short job summary; the JSON stays in the evidence file.
+    stepSummary: Boolean = true,
+) {
     val encoded = json.encodeToString(summary)
     root
         .resolve("build/delivery")
         .createDirectories()
         .resolve("run-summary.json")
         .writeText(encoded + "\n")
-    env["GITHUB_STEP_SUMMARY"]?.let {
-        Path.of(it).appendText("\n```json\n$encoded\n```\n" + failureTable(summary.failures))
-    }
+    if (stepSummary)
+        env["GITHUB_STEP_SUMMARY"]?.let {
+            Path.of(it).appendText("\n```json\n$encoded\n```\n" + failureTable(summary.failures))
+        }
     // JSON escapes preserve the data without replaying workflow commands from app output.
     println(encoded.replace("::", "\\u003a\\u003a"))
 }

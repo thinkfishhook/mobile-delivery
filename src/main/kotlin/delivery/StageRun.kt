@@ -1,0 +1,152 @@
+package delivery
+
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption.APPEND
+import java.nio.file.StandardOpenOption.CREATE
+import kotlin.io.path.*
+import kotlinx.serialization.json.*
+
+// Runs one pipeline stage on a clean snapshot of an exact commit and reports it so the result is
+// readable from a phone: the job is the stage, one headline annotation says what failed, and the
+// job summary says what the failure blocks. Logs and structured evidence stay in artifacts.
+class StageRun(
+    private val root: Path,
+    private val config: DeliveryConfig,
+    private val commands: Commands,
+    private val env: Map<String, String>,
+) {
+    fun output(stage: PipelineStage): Path = root.resolve("build/pipeline/${stage.key}")
+
+    fun run(stage: PipelineStage, sha: String) {
+        val checks = config.verification.checks(stage)
+        val output = output(stage)
+        output.toFile().deleteRecursively()
+        if (checks.isEmpty()) {
+            passed(stage, sha, "No ${stage.title.lowercase()} checks are configured.")
+            return
+        }
+        try {
+            GitSource(root, config, commands, "HEAD").snapshot(sha) { checkout ->
+                Verification(config, commands, env, annotateTests = false)
+                    .verify(checkout, output, checks)
+            }
+        } catch (error: Exception) {
+            failed(stage, sha, error)
+            throw error
+        }
+        val tests = runCatching {
+            json
+                .parseToJsonElement(output.resolve("tests.json").readText())
+                .jsonObject
+                .values
+                .sumOf { it.jsonObject.getValue("tests").jsonPrimitive.int }
+        }
+            .getOrDefault(0)
+        passed(stage, sha, "${checks.commands.size} commands passed; $tests tests passed.")
+    }
+
+    private fun passed(stage: PipelineStage, sha: String, detail: String) {
+        println("${stage.title} passed on $sha. $detail")
+        writeRunSummary(
+            root,
+            env,
+            RunSummary("completed", "${stage.title} passed on $sha", emptyList(), emptyList()),
+            stepSummary = false,
+        )
+        stepSummary("\n## ${stage.title}: passed\n\nCommit `${sha.take(12)}`: $detail\n")
+    }
+
+    private fun failed(stage: PipelineStage, sha: String, error: Exception) {
+        val failure = error as? VerificationFailure
+        val headline = stageHeadline(error)
+        annotate(Annotation("error", headline, stage.title))
+        annotateTestFailures(failure?.testFailures.orEmpty())
+        writeRunSummary(
+            root,
+            env,
+            RunSummary(
+                "failed",
+                "${stage.title} failed on $sha: $headline",
+                listOf(stage.blocks),
+                emptyList(),
+                testFailures = failure?.testFailures.orEmpty(),
+                failingCommand = failure?.failingCommand,
+                verificationFailureKind = failure?.kind,
+            ),
+            stepSummary = false,
+        )
+        stepSummary(
+            buildString {
+                append("\n## ${stage.title}: failed\n\n")
+                append("Commit `${sha.take(12)}`: ${summaryCell(headline)}\n\n")
+                append("### What this blocks\n\n${stage.blocks}\n")
+                append(failureTable(failure?.testFailures.orEmpty()))
+                append(
+                    "\nLogs, test reports and `run-summary.json` are in this run's stage evidence artifact.\n"
+                )
+            }
+        )
+    }
+
+    private fun stepSummary(text: String) {
+        env["GITHUB_STEP_SUMMARY"]?.let {
+            Path.of(it).writeText(text, options = arrayOf(CREATE, APPEND))
+        }
+    }
+}
+
+// One line naming what failed: the failing tests when there are any, else the failing command.
+internal fun stageHeadline(error: Throwable): String {
+    val failure = error as? VerificationFailure
+    val tests = failure?.testFailures.orEmpty().map { shortTestName(it.test) }.distinct()
+    val command = failure?.failingCommand
+    val line =
+        when {
+            tests.isNotEmpty() ->
+                "${tests.size} failing test${if (tests.size == 1) "" else "s"}: " +
+                    tests.take(3).joinToString(", ") +
+                    if (tests.size > 3) " and ${tests.size - 3} more" else ""
+            command != null ->
+                "${command.command.take(120)} failed${command.exit?.let { " (exit $it)" }.orEmpty()}"
+            else -> error.displayMessage().orEmpty().lineSequence().first()
+        }
+    return line.replace(Regex("[\\r\\n]+"), " ").take(300)
+}
+
+// Drop the package of a JUnit class and the bundle of an Xcode test identifier.
+internal fun shortTestName(test: String): String =
+    if ('/' in test) test.split('/').takeLast(2).joinToString("/")
+    else test.replace(Regex("^(?:[a-z_][a-z0-9_]*\\.)+"), "")
+
+// The commit a stage verifies: an explicit commit, the pull request head, the pushed commit, or
+// HEAD locally. Pull requests use the head commit so signoff and the stage name the same tree.
+internal fun subjectSha(
+    root: Path,
+    commands: Commands,
+    env: Map<String, String>,
+    requested: String?,
+): String {
+    val candidate =
+        requested?.takeIf { it.isNotBlank() }
+            ?: pullRequest(env)?.get("head")?.jsonObject?.get("sha")?.jsonPrimitive?.content
+            ?: env["GITHUB_SHA"]?.takeIf { it.isNotBlank() }
+            ?: "HEAD"
+    if (Regex("[a-f0-9]{40}").matches(candidate)) return candidate
+    val resolved =
+        commands
+            .run(
+                listOf("git", "rev-parse", "--verify", "$candidate^{commit}"),
+                cwd = root,
+                env = buildEnvironment(env),
+            )
+            .trim()
+    require(Regex("[a-f0-9]{40}").matches(resolved)) { "Cannot resolve $candidate to a commit" }
+    return resolved
+}
+
+internal fun pullRequest(env: Map<String, String>): JsonObject? {
+    if (env["GITHUB_EVENT_NAME"]?.startsWith("pull_request") != true) return null
+    val path =
+        requireNotNull(env["GITHUB_EVENT_PATH"]) { "Pull request events need GITHUB_EVENT_PATH" }
+    return json.parseToJsonElement(Path.of(path).readText()).jsonObject["pull_request"]?.jsonObject
+}
