@@ -85,6 +85,14 @@ internal class StageCompositeChecks {
             require((document["inputs"] as? Map<*, *>).orEmpty().keys.all { it in allowed }) {
                 "$file: inputs are limited to $allowed"
             }
+            if (action in stages)
+                require(
+                    ((document["outputs"] as? Map<*, *>)?.get("configuration") as? Map<*, *>)?.get(
+                        "value"
+                    ) == "\${{ steps.engine-install.outputs.configuration }}"
+                ) {
+                    "$file: report the verified configuration: outputs.configuration from steps.engine-install"
+                }
             validateToken(file, steps)
             if (action == "commit-stage") validateSignoffFallback(file, steps)
             stages[action]?.let { validateReporting(file, steps, it) }

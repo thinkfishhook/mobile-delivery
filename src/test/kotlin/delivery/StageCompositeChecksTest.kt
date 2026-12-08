@@ -100,4 +100,13 @@ class StageCompositeChecksTest {
                 mapOf("path" to "/tmp/engine", "key" to "fixed")
         }
     }
+
+    @Test
+    fun `stage composites report the configuration they verified`() {
+        rejects("acceptance-stage", "configuration") { document, _ -> document.remove("outputs") }
+        rejects("commit-stage", "configuration") { document, _ ->
+            document["outputs"] =
+                mapOf("signed-off" to yamlMapping(document["outputs"])["signed-off"])
+        }
+    }
 }

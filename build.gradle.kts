@@ -38,6 +38,8 @@ tasks.test {
         "signoff-check",
         "commit-stage",
         "acceptance-stage",
+        "package",
+        "deploy-internal",
     )
     systemProperty("delivery.root", rootDir.path)
     testLogging { events("failed", "skipped") }

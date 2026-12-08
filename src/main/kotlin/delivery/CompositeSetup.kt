@@ -41,11 +41,37 @@ internal fun configureComposite(env: Map<String, String>, root: Path = Path.of("
             mapOf("DELIVERY_VALIDATION_MODE" to name, "DELIVERY_COMPOSITE" to "true"),
             Path.of(env.getValue("GITHUB_ENV")),
         )
-        if (name != "signoff-check")
+        if (name != "signoff-check") {
+            // Package compares the configuration each stage verified with the one it builds from.
+            val config = DeliveryConfig.load(root, env)
             Path.of(env.getValue("GITHUB_OUTPUT"))
                 .appendText(
-                    "android=${DeliveryConfig.load(root, env).androidPackages.isNotEmpty()}\n"
+                    "android=${config.androidPackages.isNotEmpty()}\nconfiguration=${configurationDigest(config)}\n"
                 )
+        }
+        return
+    }
+    // Package and Deploy internal run in the shared Pipeline after its stages. The workflow's
+    // checks
+    // own their job policy; the engine re-checks the switch, event, branch tip and stage proof.
+    if (name in setOf("package", "deploy-internal")) {
+        val branch =
+            requireNotNull(env["DELIVERY_ACTION_BRANCH"]?.takeIf { it.isNotBlank() }) {
+                "Set the integration branch"
+            }
+        writeEnvironment(
+            mapOf(
+                "DELIVERY_VALIDATION_MODE" to name,
+                "DELIVERY_COMPOSITE" to "true",
+                "DELIVERY_ACTION_BRANCH" to branch,
+                "DELIVERY_INPUTS" to json.encodeToString(WorkflowInputs(branch = branch)),
+                "IOS_DELIVERY_ENABLED" to env["IOS_DELIVERY_ENABLED"].orEmpty(),
+                "DELIVERY_CREDENTIAL_SCOPE" to env["DELIVERY_CREDENTIAL_SCOPE"].orEmpty(),
+            ),
+            Path.of(env.getValue("GITHUB_ENV")),
+        )
+        Path.of(env.getValue("GITHUB_OUTPUT"))
+            .appendText("android=${DeliveryConfig.load(root, env).androidPackages.isNotEmpty()}\n")
         return
     }
     if (name in setOf("verify", "select-xcode")) {

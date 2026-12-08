@@ -298,4 +298,53 @@ class PipelineDeliveryCommandTest {
                 assertContains(summary.readText(), "## $title: failed")
             }
         }
+
+    @Test
+    fun `stage jobs report the configuration they verified and delivery jobs configure the engine`() =
+        temp { root ->
+            root
+                .resolve(".github")
+                .createDirectories()
+                .resolve("delivery.json")
+                .writeText(resource("delivery.json"))
+            for (action in listOf("commit-stage", "acceptance-stage")) {
+                val output = root.resolve("$action-output").createFile()
+                runTask(
+                    arrayOf("configureComposite"),
+                    root,
+                    mapOf(
+                        "ACTION_PATH" to "/tool/$action",
+                        "GITHUB_ENV" to root.resolve("$action-env").createFile().toString(),
+                        "GITHUB_OUTPUT" to output.toString(),
+                    ),
+                    RecordingCommands(),
+                )
+                assertContains(output.readText(), "configuration=${configurationDigest(config)}\n")
+            }
+            for (action in listOf("package", "deploy-internal")) {
+                val environment = root.resolve("$action-env").createFile()
+                runTask(
+                    arrayOf("configureComposite"),
+                    root,
+                    mapOf(
+                        "ACTION_PATH" to "/tool/$action",
+                        "GITHUB_ENV" to environment.toString(),
+                        "GITHUB_OUTPUT" to root.resolve("$action-output").createFile().toString(),
+                        "DELIVERY_ACTION_BRANCH" to "trunk",
+                        "IOS_DELIVERY_ENABLED" to "true",
+                        "DELIVERY_CREDENTIAL_SCOPE" to "environment",
+                    ),
+                    RecordingCommands(),
+                )
+                val text = environment.readText()
+                for (expected in
+                    listOf(
+                        action,
+                        "DELIVERY_ACTION_BRANCH",
+                        "trunk",
+                        "IOS_DELIVERY_ENABLED",
+                        "DELIVERY_CREDENTIAL_SCOPE",
+                    )) assertContains(text, expected)
+            }
+        }
 }
