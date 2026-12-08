@@ -21,6 +21,8 @@ class PipelineWorkflowChecksTest {
                 "signoff-check",
                 "commit-stage",
                 "acceptance-stage",
+                "package",
+                "deploy-internal",
             )) {
             val target = root.resolve("$action/action.yml")
             target.parent.createDirectories()
@@ -42,7 +44,7 @@ class PipelineWorkflowChecksTest {
         checked(original)
         val jobs = yamlMapping(workflowDocument(original)["jobs"])
         assertEquals(
-            listOf("Signoff", "Commit stage", "Acceptance stage"),
+            listOf("Signoff", "Commit stage", "Acceptance stage", "Package", "Deploy internal"),
             jobs.values.map { yamlMapping(it)["name"] },
         )
     }
@@ -118,8 +120,8 @@ class PipelineWorkflowChecksTest {
     fun `stage jobs hold read-only permissions and no secrets`() {
         rejects("permissions") {
             it.replace(
-                "    permissions: { contents: read }\n    # Newest",
-                "    permissions: { contents: write }\n    # Newest",
+                "    permissions: { contents: read }\n    outputs:",
+                "    permissions: { contents: write }\n    outputs:",
             )
         }
         rejects("permissions") { it.replace("permissions: {}\n", "") }
@@ -130,5 +132,88 @@ class PipelineWorkflowChecksTest {
             )
         }
         rejects("name") { it.replace("name: Acceptance stage\n", "name: UI tests\n") }
+    }
+
+    private val packageIf =
+        "    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', inputs.branch) && inputs.delivery-enabled != 'false'\n"
+
+    @Test
+    fun `only a candidate that passed both stages is packaged and only its package is deployed`() {
+        rejects("needs") {
+            it.replace("    needs: [commit, acceptance]\n", "    needs: commit\n")
+        }
+        rejects("integration push") { it.replace(packageIf, "") }
+        rejects("integration push") {
+            it.replace("&& needs.package.outputs.packaged == 'true'", "")
+        }
+        rejects("needs") { it.replace("    needs: package\n", "    needs: acceptance\n") }
+        rejects("configuration") {
+            it.replace(
+                "acceptance-configuration: \${{ needs.acceptance.outputs.configuration }}",
+                "acceptance-configuration: \${{ needs.commit.outputs.configuration }}",
+            )
+        }
+        rejects("configuration") {
+            it.replaceFirst("      configuration: \${{ steps.stage.outputs.configuration }}\n", "")
+        }
+    }
+
+    @Test
+    fun `package and deploy hold the delivery lock and their minimum permissions`() {
+        rejects("ios-delivery") {
+            it.replaceFirst(
+                "concurrency: { group: ios-delivery, queue: max, cancel-in-progress: false }",
+                "concurrency: { group: ios-delivery, cancel-in-progress: true }",
+            )
+        }
+        rejects("permissions") {
+            it.replace(
+                "permissions: { contents: read, actions: read, issues: write }",
+                "permissions: { contents: write, actions: read, issues: write }",
+            )
+        }
+        rejects("permissions") {
+            it.replace(
+                "permissions: { contents: write, actions: read, issues: write }",
+                "permissions: { contents: write, actions: write, issues: write }",
+            )
+        }
+        rejects("credential-scope") {
+            it.replaceFirst(
+                "      name: \${{ inputs.credential-scope == 'environment' && 'ios-delivery' || '' }}\n",
+                "      name: ios-delivery\n",
+            )
+        }
+    }
+
+    @Test
+    fun `secrets reach only package and deploy and only the ones each uses`() {
+        rejects("secrets reach only") {
+            it.replace(
+                "        uses: ./.mobile-delivery/acceptance-stage\n",
+                "        uses: ./.mobile-delivery/acceptance-stage\n        env: { KEY: '\${{ secrets.ASC_PRIVATE_KEY }}' }\n",
+            )
+        }
+        rejects("secrets reach only") {
+            it.replace(
+                "          receipt-token: \${{ secrets.IOS_RECEIPT_TOKEN }}\n",
+                "          receipt-token: \${{ secrets.IOS_RECEIPT_TOKEN }}\n          distribution-p12: \${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}\n",
+            )
+        }
+        rejects("environment") {
+            it.replace(
+                "    permissions: { contents: read }\n    outputs:",
+                "    permissions: { contents: read }\n    environment: ios-delivery\n    outputs:",
+            )
+        }
+        rejects("declare exactly") {
+            it.replace("      IOS_RECEIPT_TOKEN:\n", "      RECEIPT_TOKEN:\n")
+        }
+        rejects("bind exactly") {
+            it.replace(
+                "asc-private-key: \${{ secrets.ASC_PRIVATE_KEY }}\n          receipt-token",
+                "asc-private-key: \${{ secrets.ASC_KEY_ID }}\n          receipt-token",
+            )
+        }
     }
 }

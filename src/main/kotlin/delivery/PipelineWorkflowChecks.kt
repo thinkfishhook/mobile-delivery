@@ -2,7 +2,75 @@ package delivery
 
 // Stage composites a reusable workflow may run from its own checkout at the called commit.
 internal const val PIPELINE_CHECKOUT = ".mobile-delivery"
-internal val pipelineComposites = setOf("signoff-check", "commit-stage", "acceptance-stage")
+internal val pipelineComposites =
+    setOf("signoff-check", "commit-stage", "acceptance-stage", "package", "deploy-internal")
+
+// Named secrets the Pipeline declares. Only Package and Deploy internal reference them.
+internal val pipelineSecrets =
+    linkedMapOf(
+        "ASC_KEY_ID" to setOf("package", "deploy"),
+        "ASC_ISSUER_ID" to setOf("package", "deploy"),
+        "ASC_PRIVATE_KEY" to setOf("package", "deploy"),
+        "IOS_DISTRIBUTION_P12_BASE64" to setOf("package"),
+        "IOS_DISTRIBUTION_P12_PASSWORD" to setOf("package"),
+        "IOS_PROFILE_BASE64" to setOf("package"),
+        "IOS_RECEIPT_TOKEN" to setOf("deploy"),
+        "IOS_BUILD_FILES" to setOf("package"),
+        "IOS_EMBEDDED_PROFILES" to setOf("package"),
+    )
+
+// Package and Deploy internal: the minimum token permissions and the composite inputs each secret
+// binds. Package writes the preparation ledger (contents), lists artifacts and reads this run's
+// stage jobs (actions) and closes credential incidents after a successful use (issues). Deploy
+// internal reads the ledger and receipts, downloads this run's package (actions) and closes
+// credential and red-streak incidents (issues); receipt tags use the receipt token, not this one.
+private data class DeliveryJobPolicy(
+    val name: String,
+    val composite: String,
+    val needs: Any,
+    val condition: String,
+    val permissions: Map<String, String>,
+    val bindings: Map<String, String>,
+)
+
+private val deliveryJobs =
+    linkedMapOf(
+        "package" to
+            DeliveryJobPolicy(
+                "Package",
+                "package",
+                listOf("commit", "acceptance"),
+                "github.event_name == 'push' && github.ref == format('refs/heads/{0}', inputs.branch) && inputs.delivery-enabled != 'false'",
+                linkedMapOf("contents" to "write", "actions" to "read", "issues" to "write"),
+                linkedMapOf(
+                    "asc-key-id" to "ASC_KEY_ID",
+                    "asc-issuer-id" to "ASC_ISSUER_ID",
+                    "asc-private-key" to "ASC_PRIVATE_KEY",
+                    "distribution-p12" to "IOS_DISTRIBUTION_P12_BASE64",
+                    "distribution-p12-password" to "IOS_DISTRIBUTION_P12_PASSWORD",
+                    "provisioning-profile" to "IOS_PROFILE_BASE64",
+                    "build-files" to "IOS_BUILD_FILES",
+                    "embedded-profiles" to "IOS_EMBEDDED_PROFILES",
+                ),
+            ),
+        "deploy" to
+            DeliveryJobPolicy(
+                "Deploy internal",
+                "deploy-internal",
+                "package",
+                "github.event_name == 'push' && github.ref == format('refs/heads/{0}', inputs.branch) && needs.package.outputs.packaged == 'true'",
+                linkedMapOf("contents" to "read", "actions" to "read", "issues" to "write"),
+                linkedMapOf(
+                    "asc-key-id" to "ASC_KEY_ID",
+                    "asc-issuer-id" to "ASC_ISSUER_ID",
+                    "asc-private-key" to "ASC_PRIVATE_KEY",
+                    "receipt-token" to "IOS_RECEIPT_TOKEN",
+                ),
+            ),
+    )
+
+private const val CREDENTIAL_ENVIRONMENT =
+    "\${{ inputs.credential-scope == 'environment' && 'ios-delivery' || '' }}"
 
 private val stageJobs =
     linkedMapOf(
@@ -29,14 +97,27 @@ internal fun isPipelineWorkflow(document: Map<*, *>): Boolean {
 // The shared Pipeline: stage jobs named for the stage, the signoff fallback rule, newest-wins
 // acceptance on integration pushes, read-only permissions and composites from the called commit.
 internal fun validatePipelineWorkflow(document: Map<*, *>, file: String) {
-    require(secretReferences(document.toString()).isEmpty()) {
-        "$file: stage jobs receive no secrets"
-    }
     require(document["permissions"] == emptyMap<Any, Any>()) {
         "$file: set workflow permissions: {} and grant read-only permissions per stage job"
     }
+    val call = yamlMapping(yamlMapping(document["on"] ?: document[true])["workflow_call"])
+    require((call["secrets"] as? Map<*, *>).orEmpty().keys == pipelineSecrets.keys) {
+        "$file: declare exactly the named delivery secrets ${pipelineSecrets.keys}"
+    }
+    require((call["secrets"] as Map<*, *>).values.all { yamlMapping(it)["required"] == false }) {
+        "$file: delivery secrets are optional so a disabled Pipeline needs none"
+    }
     val jobs = yamlMapping(document["jobs"])
-    require(jobs.keys == stageJobs.keys) { "$file: expected jobs ${stageJobs.keys}" }
+    require(jobs.keys == stageJobs.keys + deliveryJobs.keys) {
+        "$file: expected jobs ${stageJobs.keys + deliveryJobs.keys}"
+    }
+    // Secrets reach only Package and Deploy internal, each only the ones it uses.
+    for ((id, value) in jobs) {
+        val references = secretReferences(yamlMapping(value).toString())
+        require(references.all { id in pipelineSecrets[it].orEmpty() }) {
+            "$file job $id: secrets reach only Package and Deploy internal; found ${references.filter { id !in pipelineSecrets[it].orEmpty() }}"
+        }
+    }
     for ((id, expected) in stageJobs) {
         val (name, composite, scopes) = expected
         val job = yamlMapping(jobs[id])
@@ -48,8 +129,18 @@ internal fun validatePipelineWorkflow(document: Map<*, *>, file: String) {
         require(concurrency?.get("group")?.toString()?.contains("ios-delivery") != true) {
             "$file job $id: stage jobs never join the ios-delivery ledger queue"
         }
+        require(job["environment"] == null) {
+            "$file job $id: stage jobs never use the ios-delivery environment"
+        }
         validateStageSteps(file, id, composite, workflowSteps(job))
     }
+    for (stage in PipelineStage.entries) require(
+        yamlMapping(yamlMapping(jobs[stage.key])["outputs"] ?: emptyMap<Any, Any>())[
+            "configuration"] == "\${{ steps.stage.outputs.configuration }}"
+    ) {
+        "$file job ${stage.key}: report the verified configuration: outputs: { configuration: \${{ steps.stage.outputs.configuration }} }"
+    }
+    for ((id, policy) in deliveryJobs) validateDeliveryJob(file, id, policy, yamlMapping(jobs[id]))
     val commit = yamlMapping(jobs["commit"])
     require(commit["needs"] == "signoff" && commit["runs-on"] == SIGNOFF_RUNNER) {
         "$file job commit: a signed-off commit passes on ubuntu-latest; any other runs the commit stage. Use needs: signoff and runs-on: $SIGNOFF_RUNNER"
@@ -69,6 +160,56 @@ internal fun validatePipelineWorkflow(document: Map<*, *>, file: String) {
     ) {
         "$file job acceptance: newest wins: use one branch group, cancel-in-progress: false and no queue"
     }
+}
+
+private fun validateDeliveryJob(
+    file: String,
+    id: String,
+    policy: DeliveryJobPolicy,
+    job: Map<*, *>,
+) {
+    val location = "$file job $id"
+    require(job["name"] == policy.name) { "$location: name the job ${policy.name}" }
+    require(job["needs"] == policy.needs) {
+        "$location: needs: ${policy.needs}; only a Candidate that passed every stage is delivered"
+    }
+    require(job["if"] == policy.condition) {
+        "$location: run only on an integration push: if: ${policy.condition}"
+    }
+    require(yamlMapping(job["permissions"]) == policy.permissions) {
+        "$location: permissions must be exactly ${policy.permissions}"
+    }
+    val concurrency = job["concurrency"] as? Map<*, *>
+    require(
+        concurrency ==
+            mapOf("group" to "ios-delivery", "queue" to "max", "cancel-in-progress" to false)
+    ) {
+        "$location: join the delivery run lock: concurrency: { group: ios-delivery, queue: max, cancel-in-progress: false }"
+    }
+    require(job["environment"] == mapOf("name" to CREDENTIAL_ENVIRONMENT, "deployment" to false)) {
+        "$location: select the ios-delivery environment from credential-scope: environment: { name: $CREDENTIAL_ENVIRONMENT, deployment: false }"
+    }
+    val steps = workflowSteps(job)
+    validateStageSteps(file, id, policy.composite, steps)
+    val with = yamlMapping(steps.last()["with"] ?: emptyMap<Any, Any>())
+    val credentials = with.filterValues { secretReferences(it.toString()).isNotEmpty() }
+    require(
+        credentials == policy.bindings.mapValues { "\${{ secrets.${it.value} }}" } &&
+            with.keys.containsAll(listOf("branch", "delivery-enabled", "credential-scope")) &&
+            with["branch"] == "\${{ inputs.branch }}" &&
+            with["delivery-enabled"] == "\${{ inputs.delivery-enabled }}" &&
+            with["credential-scope"] == "\${{ inputs.credential-scope }}"
+    ) {
+        "$location: bind exactly ${policy.bindings} from secrets, and the branch, switch and credential scope from inputs"
+    }
+    if (id == "package")
+        require(
+            PipelineStage.entries.all {
+                with["${it.key}-configuration"] == "\${{ needs.${it.key}.outputs.configuration }}"
+            }
+        ) {
+            "$location: pass each stage's verified configuration from needs.<stage>.outputs.configuration"
+        }
 }
 
 private fun validateStageSteps(

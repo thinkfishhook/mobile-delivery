@@ -1,7 +1,8 @@
 name: Pipeline
-# Shared stage jobs for app repositories. Apps call this file with one SHA-pinned `uses:` line
-# and own the triggers; see docs/pipeline-stages.md. Jobs check out this repository at the called
-# commit so the stage composites always match the pinned workflow.
+# Shared stage and delivery jobs for app repositories. Apps call this file with one SHA-pinned
+# `uses:` line and own the triggers, secrets and switches; see docs/pipeline-stages.md. Jobs check
+# out this repository at the called commit so the composites always match the pinned workflow.
+# Only Package and Deploy internal receive secrets, and only for a Candidate on an integration push.
 on:
   workflow_call:
     inputs:
@@ -25,6 +26,54 @@ on:
         description: Acceptance stage job timeout.
         type: number
         default: 180
+      delivery-enabled:
+        description: Pass vars.IOS_DELIVERY_ENABLED, exactly true or false. false skips Package and Deploy internal; the stages still run.
+        type: string
+        required: true
+      credential-scope:
+        description: Where the delivery secrets live, environment (the ios-delivery environment) or repository (repository secrets).
+        type: string
+        required: true
+      package-runner:
+        description: JSON runs-on value for Package and Deploy internal. Defaults to runner.
+        type: string
+        default: ''
+      package-timeout-minutes:
+        description: Package job timeout.
+        type: number
+        default: 60
+      deploy-timeout-minutes:
+        description: Deploy internal job timeout, including Apple processing.
+        type: number
+        default: 120
+    secrets:
+      ASC_KEY_ID:
+        description: App Store Connect API key ID.
+        required: false
+      ASC_ISSUER_ID:
+        description: App Store Connect API issuer ID.
+        required: false
+      ASC_PRIVATE_KEY:
+        description: App Store Connect API private key.
+        required: false
+      IOS_DISTRIBUTION_P12_BASE64:
+        description: Base64 Apple Distribution certificate.
+        required: false
+      IOS_DISTRIBUTION_P12_PASSWORD:
+        description: Apple Distribution certificate password.
+        required: false
+      IOS_PROFILE_BASE64:
+        description: Base64 App Store provisioning profile.
+        required: false
+      IOS_RECEIPT_TOKEN:
+        description: Token for immutable deployment receipt writes.
+        required: false
+      IOS_BUILD_FILES:
+        description: JSON object mapping declared build file input names to encoded values.
+        required: false
+      IOS_EMBEDDED_PROFILES:
+        description: JSON object mapping declared extension bundle IDs to base64 App Store profiles.
+        required: false
 permissions: {}
 jobs:
   signoff:
@@ -52,6 +101,8 @@ jobs:
     runs-on: ${{ needs.signoff.outputs.signed-off == 'true' && 'ubuntu-latest' || fromJSON(inputs.runner) }}
     timeout-minutes: ${{ inputs.commit-timeout-minutes }}
     permissions: { contents: read, statuses: read }
+    outputs:
+      configuration: ${{ steps.stage.outputs.configuration }}
     concurrency:
       group: pipeline-commit-${{ github.event.pull_request.number || github.sha }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -69,6 +120,7 @@ jobs:
           path: .mobile-delivery
           persist-credentials: false
       - name: Run or pass the commit stage
+        id: stage
         uses: ./.mobile-delivery/commit-stage
   acceptance:
     name: Acceptance stage
@@ -77,6 +129,8 @@ jobs:
     runs-on: ${{ fromJSON(inputs.acceptance-runner != '' && inputs.acceptance-runner || inputs.runner) }}
     timeout-minutes: ${{ inputs.acceptance-timeout-minutes }}
     permissions: { contents: read }
+    outputs:
+      configuration: ${{ steps.stage.outputs.configuration }}
     # Newest wins: one run, one pending; a newer tip replaces the pending one.
     concurrency:
       group: pipeline-acceptance-${{ inputs.branch }}
@@ -95,4 +149,88 @@ jobs:
           path: .mobile-delivery
           persist-credentials: false
       - name: Run the acceptance stage
+        id: stage
         uses: ./.mobile-delivery/acceptance-stage
+  package:
+    name: Package
+    # Only a Candidate is packaged: an integration push that passed both stages in this run. The
+    # engine re-checks the stage jobs through the Actions API and skips a superseded commit.
+    needs: [commit, acceptance]
+    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', inputs.branch) && inputs.delivery-enabled != 'false'
+    runs-on: ${{ fromJSON(inputs.package-runner != '' && inputs.package-runner || inputs.runner) }}
+    timeout-minutes: ${{ inputs.package-timeout-minutes }}
+    environment:
+      name: ${{ inputs.credential-scope == 'environment' && 'ios-delivery' || '' }}
+      deployment: false
+    permissions: { contents: write, actions: read, issues: write }
+    # Shared with maintenance and App Store jobs: ledger and Apple writes stay serialized.
+    concurrency: { group: ios-delivery, queue: max, cancel-in-progress: false }
+    outputs:
+      packaged: ${{ steps.package.outputs.packaged }}
+      artifact-name: ${{ steps.package.outputs.artifact-name }}
+      build: ${{ steps.package.outputs.build }}
+    steps:
+      - name: Check out the app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the shared pipeline at the called commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .mobile-delivery
+          persist-credentials: false
+      - name: Sign and seal the Candidate's package
+        id: package
+        uses: ./.mobile-delivery/package
+        with:
+          branch: ${{ inputs.branch }}
+          delivery-enabled: ${{ inputs.delivery-enabled }}
+          credential-scope: ${{ inputs.credential-scope }}
+          commit-configuration: ${{ needs.commit.outputs.configuration }}
+          acceptance-configuration: ${{ needs.acceptance.outputs.configuration }}
+          asc-key-id: ${{ secrets.ASC_KEY_ID }}
+          asc-issuer-id: ${{ secrets.ASC_ISSUER_ID }}
+          asc-private-key: ${{ secrets.ASC_PRIVATE_KEY }}
+          distribution-p12: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
+          distribution-p12-password: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
+          provisioning-profile: ${{ secrets.IOS_PROFILE_BASE64 }}
+          build-files: ${{ secrets.IOS_BUILD_FILES }}
+          embedded-profiles: ${{ secrets.IOS_EMBEDDED_PROFILES }}
+  deploy:
+    name: Deploy internal
+    # Uploads only the package this run sealed, re-checking the branch tip right before upload.
+    needs: package
+    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', inputs.branch) && needs.package.outputs.packaged == 'true'
+    runs-on: ${{ fromJSON(inputs.package-runner != '' && inputs.package-runner || inputs.runner) }}
+    timeout-minutes: ${{ inputs.deploy-timeout-minutes }}
+    environment:
+      name: ${{ inputs.credential-scope == 'environment' && 'ios-delivery' || '' }}
+      deployment: false
+    permissions: { contents: read, actions: read, issues: write }
+    concurrency: { group: ios-delivery, queue: max, cancel-in-progress: false }
+    steps:
+      - name: Check out the app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the shared pipeline at the called commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .mobile-delivery
+          persist-credentials: false
+      - name: Upload the sealed package to TestFlight internal
+        uses: ./.mobile-delivery/deploy-internal
+        with:
+          branch: ${{ inputs.branch }}
+          delivery-enabled: ${{ inputs.delivery-enabled }}
+          credential-scope: ${{ inputs.credential-scope }}
+          asc-key-id: ${{ secrets.ASC_KEY_ID }}
+          asc-issuer-id: ${{ secrets.ASC_ISSUER_ID }}
+          asc-private-key: ${{ secrets.ASC_PRIVATE_KEY }}
+          receipt-token: ${{ secrets.IOS_RECEIPT_TOKEN }}

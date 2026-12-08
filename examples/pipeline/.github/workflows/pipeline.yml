@@ -1,4 +1,6 @@
 name: Pipeline
+# Replaces ci.yml and testflight-deploy.yml. One run per change: Commit stage, then for pushes to
+# main the Acceptance stage, Package and Deploy internal. Disable the old workflows when adopting.
 on:
   push:
     branches: [main]
@@ -10,10 +12,27 @@ permissions:
 jobs:
   pipeline:
     name: Pipeline
-    permissions: { contents: read, statuses: read }
+    # The union of the shared jobs' needs; each shared job lowers it to its own minimum.
+    permissions: { contents: write, actions: read, checks: read, issues: write, statuses: read }
     # CHANGE ME: pin the first mobile-delivery release that contains pipeline.yml, using the
     # same full SHA as the app's other mobile-delivery actions.
     uses: thinkfishhook/mobile-delivery/.github/workflows/pipeline.yml@0000000000000000000000000000000000000000
     with:
       branch: main
       runner: '"macos-26"' # CHANGE ME: JSON runs-on value, such as '["self-hosted", "macOS"]'
+      delivery-enabled: ${{ vars.IOS_DELIVERY_ENABLED }}
+      # ios-delivery environment secrets. For a private repository on GitHub Free, use
+      # credential-scope: repository with repository secrets; see docs/private-repository-secrets.md.
+      credential-scope: environment
+    # Named secrets only. The shared workflow binds them in Package and Deploy internal alone.
+    secrets:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+      IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
+      IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
+      IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+      IOS_RECEIPT_TOKEN: ${{ secrets.IOS_RECEIPT_TOKEN }}
+      # Optional, as the ci action's build-files and embedded-profiles inputs:
+      # IOS_BUILD_FILES: '{"SDK_PLIST":"${{ secrets.SDK_PLIST_BASE64 }}"}'
+      # IOS_EMBEDDED_PROFILES: '{"com.example.app.Widget":"${{ secrets.IOS_WIDGET_PROFILE_BASE64 }}"}'

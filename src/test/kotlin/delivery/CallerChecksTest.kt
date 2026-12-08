@@ -85,30 +85,58 @@ class CallerChecksTest {
             }
         }
 
+    private fun pipelineExample(root: Path): Path {
+        val repository = Path.of(System.getProperty("delivery.root"))
+        val example = repository.resolve("examples/pipeline/.github")
+        val workflows = root.resolve(".github/workflows").createDirectories()
+        example.resolve("delivery.json").copyTo(root.resolve(".github/delivery.json"), true)
+        example.resolve("workflows").listDirectoryEntries("*.yml").forEach {
+            it.copyTo(workflows.resolve(it.name), true)
+        }
+        return workflows.resolve("pipeline.yml")
+    }
+
     @Test
-    fun `pipeline example calls the shared workflow with one pin and read-only permissions`() =
+    fun `pipeline example replaces CI and deployment with one pinned call and named secrets`() =
         temp { root ->
             val repository = Path.of(System.getProperty("delivery.root"))
-            val example = repository.resolve("examples/pipeline/.github")
-            val workflow = root.resolve(".github/workflows/pipeline.yml")
-            workflow.parent.createDirectories()
-            example.resolve("delivery.json").copyTo(root.resolve(".github/delivery.json"))
-            val original = example.resolve("workflows/pipeline.yml").readText()
-            workflow.writeText(original)
+            val workflow = pipelineExample(root)
+            val original = workflow.readText()
             CallerChecks().validate(root)
             val pin = Regex("pipeline\\.yml@([a-f0-9]{40})").find(original)!!.groupValues[1]
+            val permissions =
+                "permissions: { contents: write, actions: read, checks: read, issues: write, statuses: read }"
             for ((change, problem) in
                 listOf(
                     original.replace("pipeline.yml@$pin", "pipeline.yml@v1") to
                         "full immutable SHA",
                     original.replace("pipeline.yml@$pin", "release.yml@$pin") to
                         "unknown shared workflow",
-                    original.replace("    with:\n", "    secrets: inherit\n    with:\n") to
-                        "no secrets",
+                    original.replace("    secrets:\n", "    secrets: inherit\n    other:\n") to
+                        "secrets: inherit",
                     original.replace(
-                        "permissions: { contents: read, statuses: read }",
-                        "permissions: { contents: write, statuses: read }",
+                        "ASC_PRIVATE_KEY: \${{ secrets.ASC_PRIVATE_KEY }}",
+                        "ASC_PRIVATE_KEY: \${{ secrets.OTHER_KEY }}",
+                    ) to "by its own name",
+                    original.replace(
+                        "      IOS_RECEIPT_TOKEN: \${{ secrets.IOS_RECEIPT_TOKEN }}\n",
+                        "      IOS_RECEIPT_TOKEN: \${{ secrets.IOS_RECEIPT_TOKEN }}\n      GH_TOKEN: \${{ github.token }}\n",
+                    ) to "declares only",
+                    original.replace(permissions, "permissions: write-all") to "permissions",
+                    original.replace(
+                        permissions,
+                        permissions.replace("actions: read", "actions: write"),
                     ) to "permissions",
+                    original.replace("    name: Pipeline\n", "    name: Delivery\n") to
+                        "name the caller job Pipeline",
+                    original.replace(
+                        "delivery-enabled: \${{ vars.IOS_DELIVERY_ENABLED }}",
+                        "delivery-enabled: true",
+                    ) to "delivery-enabled",
+                    original.replace(
+                        "credential-scope: environment",
+                        "credential-scope: organization",
+                    ) to "credential-scope",
                     original.replace("  pull_request:\n", "  pull_request_target:\n") to
                         "pull_request_target",
                     original.replace("  push:\n    branches: [main]\n", "  push:\n") to "branches",
@@ -131,6 +159,104 @@ class CallerChecksTest {
             val failure = assertFails { CallerChecks().validate(root) }
             assertContains(failure.message.orEmpty(), "one coherent full SHA")
         }
+
+    @Test
+    fun `pipeline callers support repository secrets only for filtered integration pushes`() =
+        temp { root ->
+            val workflow = pipelineExample(root)
+            val repository =
+                workflow
+                    .readText()
+                    .replace("credential-scope: environment", "credential-scope: repository")
+            workflow.writeText(repository)
+            CallerChecks().validate(root)
+            for ((change, problem) in
+                listOf(
+                    repository.replace(
+                        "    branches: [main]\n  pull_request:",
+                        "    branches: [main, release]\n  pull_request:",
+                    ) to "branches: [main]",
+                    repository.replace(
+                        "  pull_request:\n",
+                        "  workflow_dispatch:\n  pull_request:\n",
+                    ) to "only push and pull_request",
+                )) {
+                assertNotEquals(repository, change)
+                workflow.writeText(change)
+                assertContains(
+                    assertFails { CallerChecks().validate(root) }.message.orEmpty(),
+                    problem,
+                )
+            }
+        }
+
+    @Test
+    fun `a stages-only pipeline caller needs no secrets but apps with build environment values stay on CI`() =
+        temp { root ->
+            val workflow = pipelineExample(root)
+            val stagesOnly =
+                workflow
+                    .readText()
+                    .replace(
+                        "delivery-enabled: \${{ vars.IOS_DELIVERY_ENABLED }}",
+                        "delivery-enabled: 'false'",
+                    )
+                    .substringBefore("    # Named secrets only.")
+            workflow.writeText(stagesOnly)
+            CallerChecks().validate(root)
+            workflow.writeText(
+                stagesOnly.replace(
+                    "delivery-enabled: 'false'",
+                    "delivery-enabled: \${{ vars.IOS_DELIVERY_ENABLED }}",
+                )
+            )
+            assertContains(
+                assertFails { CallerChecks().validate(root) }.message.orEmpty(),
+                "pass the named delivery secrets",
+            )
+            workflow.writeText(stagesOnly)
+            val configuration = root.resolve(".github/delivery.json")
+            configuration.writeText(
+                configuration
+                    .readText()
+                    .replaceFirst("{", "{\n  \"build_environment\": [\"SDK_KEY\"],")
+            )
+            assertContains(
+                assertFails { CallerChecks().validate(root) }.message.orEmpty(),
+                "build_environment",
+            )
+        }
+
+    @Test
+    fun `package and deploy re-check the app caller at run time`() = temp { root ->
+        pipelineExample(root)
+        val env =
+            mapOf(
+                "GITHUB_WORKFLOW_REF" to "owner/app/.github/workflows/pipeline.yml@refs/heads/main",
+                "DELIVERY_ACTION_BRANCH" to "main",
+                "DELIVERY_CREDENTIAL_SCOPE" to "environment",
+            )
+        validatePipelineRun(root, env)
+        assertContains(
+            assertFails {
+                validatePipelineRun(root, env + ("DELIVERY_CREDENTIAL_SCOPE" to "repository"))
+            }
+                .message
+                .orEmpty(),
+            "credential-scope",
+        )
+        assertContains(
+            assertFails { validatePipelineRun(root, env + ("DELIVERY_ACTION_BRANCH" to "release")) }
+                .message
+                .orEmpty(),
+            "branch",
+        )
+        val workflow = root.resolve(".github/workflows/pipeline.yml")
+        workflow.writeText(
+            workflow.readText().replace("    secrets:\n", "    secrets: inherit\n    other:\n")
+        )
+        assertFails { validatePipelineRun(root, env) }
+    }
 
     @Test
     fun `native and KMP examples pass caller policy and reject unsafe manual deployment`() =
