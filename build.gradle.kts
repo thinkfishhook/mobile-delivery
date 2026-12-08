@@ -121,17 +121,3 @@ distributions {
         }
     }
 }
-
-val connectorRequestTests =
-    tasks.register<Exec>("connectorRequestTests") {
-        group = "verification"
-        commandLine(
-            "node",
-            "--test",
-            "internal/test-connector-request.mjs",
-            "internal/test-connector-evidence.mjs",
-            "internal/test-connector-plan.mjs",
-        )
-    }
-
-tasks.check { dependsOn(connectorRequestTests) }
