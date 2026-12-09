@@ -1,0 +1,104 @@
+{
+  "source": "https://github.com/thinkfishhook/Drippy/actions/runs/48397839779 after Re-run failed jobs (trimmed to the fields CandidateProof reads)",
+  "run": {
+    "id": 48397839779,
+    "run_attempt": 2,
+    "head_sha": "ab175f687678c3d4e57c45eb6f9602527824cf39",
+    "event": "push",
+    "head_branch": "main",
+    "path": ".github/workflows/pipeline.yml",
+    "head_repository": {
+      "full_name": "thinkfishhook/Drippy"
+    }
+  },
+  "attempts": {
+    "1": [
+      {
+        "name": "Pipeline / Signoff",
+        "conclusion": "success",
+        "head_sha": "ab175f687678c3d4e57c45eb6f9602527824cf39",
+        "run_attempt": 1
+      },
+      {
+        "name": "Pipeline / Commit stage",
+        "conclusion": "success",
+        "head_sha": "ab175f687678c3d4e57c45eb6f9602527824cf39",
+        "run_attempt": 1
+      },
+      {
+        "name": "Pipeline / Acceptance stage",
+        "conclusion": "success",
+        "head_sha": "ab175f687678c3d4e57c45eb6f9602527824cf39",
+        "run_attempt": 1
+      },
+      {
+        "name": "Pipeline / Package",
+        "conclusion": "failure",
+        "head_sha": "ab175f687678c3d4e57c45eb6f9602527824cf39",
+        "run_attempt": 1
+      },
+      {
+        "name": "Pipeline / Report Package",
+        "conclusion": "success",
+        "head_sha": "ab175f687678c3d4e57c45eb6f9602527824cf39",
+        "run_attempt": 1
+      },
+      {
+        "name": "Pipeline / Deploy internal",
+        "conclusion": "skipped",
+        "head_sha": "ab175f687678c3d4e57c45eb6f9602527824cf39",
+        "run_attempt": 1
+      },
+      {
+        "name": "Pipeline / Report Deploy internal",
+        "conclusion": "skipped",
+        "head_sha": "ab175f687678c3d4e57c45eb6f9602527824cf39",
+        "run_attempt": 1
+      }
+    ],
+    "2": [
+      {
+        "name": "Pipeline / Signoff",
+        "conclusion": "success",
+        "head_sha": "ab175f687678c3d4e57c45eb6f9602527824cf39",
+        "run_attempt": 2
+      },
+      {
+        "name": "Pipeline / Commit stage",
+        "conclusion": "success",
+        "head_sha": "ab175f687678c3d4e57c45eb6f9602527824cf39",
+        "run_attempt": 2
+      },
+      {
+        "name": "Pipeline / Acceptance stage",
+        "conclusion": "success",
+        "head_sha": "ab175f687678c3d4e57c45eb6f9602527824cf39",
+        "run_attempt": 2
+      },
+      {
+        "name": "Pipeline / Package",
+        "conclusion": "failure",
+        "head_sha": "ab175f687678c3d4e57c45eb6f9602527824cf39",
+        "run_attempt": 2
+      },
+      {
+        "name": "Pipeline / Report Package",
+        "conclusion": "success",
+        "head_sha": "ab175f687678c3d4e57c45eb6f9602527824cf39",
+        "run_attempt": 2
+      },
+      {
+        "name": "Pipeline / Deploy internal",
+        "conclusion": "skipped",
+        "head_sha": "ab175f687678c3d4e57c45eb6f9602527824cf39",
+        "run_attempt": 2
+      },
+      {
+        "name": "Pipeline / Report Deploy internal",
+        "conclusion": "skipped",
+        "head_sha": "ab175f687678c3d4e57c45eb6f9602527824cf39",
+        "run_attempt": 2
+      }
+    ]
+  }
+}

@@ -84,6 +84,14 @@ class CandidateProofTest {
         return CandidateProof(run) { attempts[it].orEmpty() } to request
     }
 
+    // GitHub lists the stage jobs a rerun of failed jobs carried over under the new attempt.
+    @Test
+    fun `a recorded rerun of failed jobs proves its stages`() {
+        val (proof, request) = recorded("drippy-package-rerun")
+        assertEquals(2, request.producer.attempt)
+        proof.require(request, "main", configuration, digests())
+    }
+
     @Test
     fun `recorded runs whose Acceptance stage failed or was replaced are not proof`() {
         for ((name, conclusion) in
