@@ -3,8 +3,65 @@ package delivery
 import java.nio.file.Path
 import kotlinx.serialization.json.*
 
-// A failure only the owner can repair: a switch or a missing secret.
-internal class OwnerAction(message: String) : IllegalArgumentException(message)
+// A failure only the owner can repair: a switch, a missing secret or the integration branch.
+internal open class OwnerAction(message: String) : IllegalArgumentException(message)
+
+internal const val CREDENTIALS_DOC =
+    "https://github.com/thinkfishhook/mobile-delivery/blob/trunk/docs/pipeline-stages.md#credentials"
+
+// GitHub passes an unset secret as an empty string and silently creates a missing environment, so
+// an absent credential is found by name before Package or Deploy internal reads or reserves
+// anything.
+internal class MissingCredentials(val job: DeliveryJob, val names: List<String>) :
+    OwnerAction(
+        "`$DELIVERY_ENVIRONMENT` environment is missing ${spoken(names)}. Fish Hook apps keep signing credentials in the `$DELIVERY_ENVIRONMENT` environment."
+    )
+
+private fun spoken(items: List<String>) =
+    if (items.size <= 1) items.joinToString()
+    else items.dropLast(1).joinToString(", ") + " and " + items.last()
+
+// Each credential the job binds, by the secret name the owner sets: the named secrets, then each
+// declared build file input and extension profile inside IOS_BUILD_FILES and IOS_EMBEDDED_PROFILES.
+internal fun missingCredentials(
+    job: DeliveryJob,
+    config: DeliveryConfig,
+    env: Map<String, String>,
+): List<String> {
+    val named =
+        when (job) {
+            DeliveryJob.PACKAGE -> appleSecrets + signingSecrets
+            DeliveryJob.DEPLOY_INTERNAL -> appleSecrets + "IOS_RECEIPT_TOKEN"
+        }
+    val missing = named.filter { env[it].isNullOrBlank() }.map { "`$it`" }
+    if (job != DeliveryJob.PACKAGE) return missing
+    return missing +
+        entries(
+            "IOS_BUILD_FILES",
+            env[BUILD_FILES_INPUT],
+            config.buildFiles.map { it.input },
+            "build file inputs",
+        ) +
+        entries(
+            "IOS_EMBEDDED_PROFILES",
+            env[EMBEDDED_PROFILES],
+            config.ios.embeddedTargets.map { it.bundleId },
+            "extension profiles",
+        )
+}
+
+private fun entries(secret: String, raw: String?, keys: List<String>, what: String): List<String> {
+    if (keys.isEmpty()) return emptyList()
+    val values =
+        try {
+            json.parseToJsonElement(raw.orEmpty().ifBlank { "{}" }) as JsonObject
+        } catch (_: Exception) {
+            return listOf("`$secret` (not a JSON object of $what)")
+        }
+    return keys
+        .filter { (values[it] as? JsonPrimitive)?.takeIf { it.isString }?.content.isNullOrBlank() }
+        .map { "`$secret` entry `$it`" }
+}
 
 // The stage jobs of this run do not prove this commit passed every stage.
 internal class NotACandidate(message: String) : IllegalArgumentException(message)
@@ -100,6 +157,24 @@ internal class DeliveryReport(
         }
         outputs(mapOf(job.flag to "false"))
         writeStageResult(root, job, sha, "failed", headline)
+        if (error is MissingCredentials) {
+            writeRunSummary(
+                root,
+                env,
+                RunSummary(
+                    "failed",
+                    "${job.title} failed on $sha: $headline",
+                    listOf(job.blocks),
+                    emptyList(),
+                ),
+                stepSummary = false,
+            )
+            appendStepSummary(
+                env,
+                "\n## ${job.title}: failed\n\n✗ ${job.title}: ${error.message}\n\nAdd each named secret to the `$DELIVERY_ENVIRONMENT` environment, then rerun ${job.title}; the stages do not run again. Nothing was reserved or uploaded. See [Credentials]($CREDENTIALS_DOC).\n\n### What this blocks\n\n${job.blocks}\n",
+            )
+            return
+        }
         writeRunSummary(
             root,
             env,
@@ -157,7 +232,6 @@ internal class CandidateDelivery(
 ) {
     fun prepare(branch: String, verified: Map<PipelineStage, String?>) =
         deliver(DeliveryJob.PACKAGE, branch) { tool, request, config ->
-            requireSecrets(appleSecrets + signingSecrets)
             val github = GitHub(env.getValue("GITHUB_REPOSITORY"), commands, env)
             val runId = request.producer.runId
             val proof =
@@ -177,17 +251,10 @@ internal class CandidateDelivery(
 
     fun deployInternal(branch: String) =
         deliver(DeliveryJob.DEPLOY_INTERNAL, branch) { tool, request, _ ->
-            requireSecrets(appleSecrets + "IOS_RECEIPT_TOKEN")
             tool.deployCandidate(request, branch)?.let {
                 "TestFlight internal has ${it.version}/${it.number}; receipt deploy/testflight/${it.version}/${it.number}."
             }
         }
-
-    private fun requireSecrets(names: Set<String>) {
-        val missing = names.filter { env[it].isNullOrBlank() }
-        if (missing.isNotEmpty())
-            throw OwnerAction(missing.joinToString(" ", transform = ::missingSecret))
-    }
 
     // `work` returns what the job delivered, or null when the commit was superseded mid-way.
     private fun deliver(
@@ -199,7 +266,20 @@ internal class CandidateDelivery(
         val sha = env["GITHUB_SHA"].orEmpty()
         try {
             if (!deliverySwitch(env)) return report.disabled(sha)
+            // Preconditions before any read or reservation: the integration push, then every
+            // credential by name.
+            val event = env["GITHUB_EVENT_NAME"]
+            val ref = env["GITHUB_REF"]
+            if (event != "push" || ref != "refs/heads/$branch")
+                throw OwnerAction(
+                    "${job.title} runs only for a push to `$branch`; this run is a ${event ?: "run"} to `${ref.orEmpty()}`. Restrict the `$DELIVERY_ENVIRONMENT` environment to `$branch`."
+                )
             val config = DeliveryConfig.load(root, env)
+            missingCredentials(job, config, env)
+                .takeIf { it.isNotEmpty() }
+                ?.let {
+                    throw MissingCredentials(job, it)
+                }
             val request = ciPreparationRequest(env, config.bundleId, branch)
             val tool = SplitTool(root, config, commands, env)
             // The headline names an owner problem first; the owner annotation follows it.

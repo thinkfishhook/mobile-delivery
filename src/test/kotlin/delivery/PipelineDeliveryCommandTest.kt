@@ -185,14 +185,119 @@ class PipelineDeliveryCommandTest {
     }
 
     @Test
-    fun `missing delivery secrets are owner actions`() = temp { root ->
+    fun `missing credentials stop package before anything is read or reserved`() = temp { root ->
         val remote = Remote(tip = sha, jobs = passed)
+        val result =
+            run(
+                root,
+                remote,
+                "package",
+                "prepare",
+                env = mapOf("ASC_KEY_ID" to "", "IOS_PROFILE_BASE64" to " "),
+            )
+        assertIs<MissingCredentials>(result.error)
+        assertEquals(
+            "::error title=Package::Owner action: `ios-delivery` environment is missing `ASC_KEY_ID` and `IOS_PROFILE_BASE64`. Fish Hook apps keep signing credentials in the `ios-delivery` environment.",
+            result.errors.first(),
+        )
+        assertTrue(remote.reads.isEmpty(), "nothing read: ${remote.reads}")
+        assertTrue(remote.writes.isEmpty(), "nothing reserved: ${remote.writes}")
+        assertTrue(remote.commands.calls.isEmpty())
+        assertContains(
+            result.summary,
+            "✗ Package: `ios-delivery` environment is missing `ASC_KEY_ID` and `IOS_PROFILE_BASE64`.",
+        )
+        assertContains(result.summary, "docs/pipeline-stages.md#credentials")
+        for (value in listOf("SYNTHETICKEY", "synthetic-private-key", "c3ludGhldGlj")) assertFalse(
+            value in result.output + result.summary,
+            "printed a value",
+        )
+    }
+
+    @Test
+    fun `missing declared build files and extension profiles are named by entry`() = temp { root ->
+        val base = json.parseToJsonElement(resource("delivery.json")).jsonObject
+        val declared = buildJsonObject {
+            base.forEach { (key, value) -> if (key != "ios") put(key, value) }
+            putJsonObject("ios") {
+                base.getValue("ios").jsonObject.forEach { (key, value) -> put(key, value) }
+                putJsonArray("embedded_targets") {
+                    for (name in listOf("Widget", "Notification")) addJsonObject {
+                        put("target", name)
+                        put("bundle_id", "com.example.app.$name")
+                    }
+                }
+            }
+            putJsonArray("build_files") {
+                for (input in listOf("FIREBASE_PLIST", "APP_XCCONFIG")) addJsonObject {
+                    put("input", input)
+                    put("path", "App/$input")
+                    put("encoding", "base64")
+                }
+            }
+        }
+        root
+            .resolve(".github")
+            .createDirectories()
+            .resolve("delivery.json")
+            .writeText(declared.toString())
+        val remote = Remote(tip = sha, jobs = passed)
+        val result =
+            run(
+                root,
+                remote,
+                "package",
+                "prepare",
+                env =
+                    mapOf(
+                        "DELIVERY_BUILD_FILES" to
+                            """{"FIREBASE_PLIST":"c3ludGhldGlj","APP_XCCONFIG":""}""",
+                        "IOS_EMBEDDED_PROFILES_BASE64" to
+                            """{"com.example.app.Widget":"c3ludGhldGlj","com.example.app.Notification":""}""",
+                    ),
+            )
+        assertIs<MissingCredentials>(result.error)
+        assertContains(
+            result.summary,
+            "✗ Package: `ios-delivery` environment is missing `IOS_BUILD_FILES` entry `APP_XCCONFIG` and `IOS_EMBEDDED_PROFILES` entry `com.example.app.Notification`.",
+        )
+        assertTrue(remote.commands.calls.isEmpty())
+        val malformed =
+            run(
+                root,
+                remote,
+                "package",
+                "prepare",
+                env = mapOf("DELIVERY_BUILD_FILES" to "not json"),
+            )
+        assertIs<MissingCredentials>(malformed.error)
+        assertContains(
+            malformed.summary,
+            "`IOS_BUILD_FILES` (not a JSON object of build file inputs)",
+        )
+    }
+
+    @Test
+    fun `deploy internal needs only its own credentials`() = temp { root ->
+        val remote = Remote(tip = newer, jobs = passed)
         val missing =
             run(root, remote, "deploy", "internal", env = mapOf("IOS_RECEIPT_TOKEN" to ""))
-        assertTrue(
-            missing.errors.first().startsWith("::error title=Deploy internal::Owner action:")
+        assertIs<MissingCredentials>(missing.error)
+        assertContains(
+            missing.summary,
+            "✗ Deploy internal: `ios-delivery` environment is missing `IOS_RECEIPT_TOKEN`.",
         )
-        assertContains(missing.errors.first(), "IOS_RECEIPT_TOKEN")
+        assertTrue(remote.reads.isEmpty())
+        val unsigned =
+            run(
+                root,
+                remote,
+                "deploy",
+                "internal",
+                env = mapOf("IOS_DISTRIBUTION_P12_BASE64" to "", "IOS_PROFILE_BASE64" to ""),
+            )
+        assertNull(unsigned.error)
+        assertContains(unsigned.summary, "## Deploy internal: skipped: superseded")
     }
 
     @Test
@@ -206,7 +311,21 @@ class PipelineDeliveryCommandTest {
                 "prepare",
                 env = mapOf("GITHUB_EVENT_NAME" to "pull_request"),
             )
-        assertNotNull(result.error)
+        assertIs<OwnerAction>(result.error)
+        assertTrue(remote.commands.calls.isEmpty())
+        val branch =
+            run(
+                root,
+                remote,
+                "deploy",
+                "internal",
+                env = mapOf("GITHUB_REF" to "refs/heads/feature", "IOS_RECEIPT_TOKEN" to ""),
+            )
+        assertIs<OwnerAction>(branch.error)
+        assertEquals(
+            "::error title=Deploy internal::Owner action: Deploy internal runs only for a push to `trunk`; this run is a push to `refs/heads/feature`. Restrict the `ios-delivery` environment to `trunk`.",
+            branch.errors.first(),
+        )
         assertTrue(remote.commands.calls.isEmpty())
     }
 
