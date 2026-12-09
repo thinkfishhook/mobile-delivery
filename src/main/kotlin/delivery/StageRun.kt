@@ -164,9 +164,30 @@ internal fun stageHeadline(error: Throwable): String {
                     if (tests.size > 3) " and ${tests.size - 3} more" else ""
             command != null ->
                 "${command.command.take(120)} failed${command.exit?.let { " (exit $it)" }.orEmpty()}"
-            else -> error.displayMessage().orEmpty().lineSequence().first()
+            else -> {
+                val message = error.displayMessage().orEmpty().lineSequence().first()
+                testGateHeadline(message) ?: message
+            }
         }
     return line.replace(Regex("[\\r\\n]+"), " ").take(300)
+}
+
+// The test gate counts tests, failures, errors and skips; a phone reader needs the words.
+private fun testGateHeadline(message: String): String? {
+    val match =
+        Regex("Test gate failed: (.+): \\[(\\d+), (\\d+), (\\d+), (\\d+)]").find(message)
+            ?: return null
+    val (path, tests, failed, errored, skipped) = match.destructured
+    val report = path.substringAfterLast('/')
+    if (tests.toInt() <= 0) return "$report: no tests ran; the test gate needs at least one"
+    val counted =
+        listOf(failed to "failed", errored to "errored", skipped to "skipped")
+            .filter { it.first.toInt() > 0 }
+            .map { "${it.first} ${it.second}" }
+    val words =
+        if (counted.size <= 1) counted.joinToString()
+        else counted.dropLast(1).joinToString(", ") + " and " + counted.last()
+    return "$report: $words of $tests tests; the test gate requires every test to run and pass"
 }
 
 // Drop the package of a JUnit class and the bundle of an Xcode test identifier.
