@@ -48,6 +48,17 @@ class ArchiveBuildFilesTest {
         assertTrue(root.listDirectoryEntries().isEmpty())
     }
 
+    // GNU base64 wraps at 76 columns, and a value pasted into GitHub can end in a newline.
+    @Test
+    fun `wrapped base64 decodes to the same file`() = temp { root ->
+        root.resolve("app").createDirectories()
+        var staged = ""
+        stage(root, input = """{"SDK_FILE":"YW\nJj\r\n"}""") {
+            staged = root.resolve(file.path).readText()
+        }
+        assertEquals("abc", staged)
+    }
+
     @Test
     fun `invalid paths and reserved credential names cannot become file inputs`() {
         for (path in

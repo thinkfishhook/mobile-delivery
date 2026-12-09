@@ -16,6 +16,10 @@ import kotlinx.serialization.json.*
 
 internal const val BUILD_FILES_INPUT = "DELIVERY_BUILD_FILES"
 
+// A base64 secret may be wrapped, as GNU base64 writes it, or end in a pasted newline.
+internal fun decodeBase64Secret(value: String): ByteArray =
+    Base64.getDecoder().decode(value.filterNot(Char::isWhitespace))
+
 @Serializable
 enum class FileEncoding {
     @SerialName("base64") BASE64
@@ -55,7 +59,7 @@ private fun decodeBuildFiles(
         }
         try {
             when (file.encoding) {
-                FileEncoding.BASE64 -> Base64.getDecoder().decode(value.content)
+                FileEncoding.BASE64 -> decodeBase64Secret(value.content)
             }
         } catch (_: IllegalArgumentException) {
             throw IllegalArgumentException("Invalid base64 for build file input ${file.input}")

@@ -42,6 +42,9 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Package decodes build file and extension profile entries with line breaks, and its
+  credential check names an entry that is not base64 before anything is reserved. A
+  Drippy entry failed only after reservation, with a headline that asked for a rerun.
 - Composites restore and save the engine's Gradle cache only on GitHub-hosted runners.
   Self-hosted runners keep `~/.gradle` between jobs, and moving it through the Actions
   cache took minutes on every new pin.

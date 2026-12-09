@@ -10,8 +10,9 @@ reads the value from a file on stdin or prompts for it. Never pass a value as an
 it would stay in your shell history and process list. Rerun the same command to rotate a
 key. `gh secret list --env ios-delivery` shows names and update dates, never values.
 
-Base64 values must be one line. macOS `base64` writes one line already; `tr -d '\n'` keeps
-the same command right on Linux, whose `base64` wraps at 76 characters.
+Store base64 values on one line. macOS `base64` writes one line already; `tr -d '\n'` keeps
+the same command right on Linux, whose `base64` wraps at 76 characters. Package ignores line
+breaks in build file and extension profile entries, but not in the signing keys.
 
 | Key | Read by | Required |
 | --- | --- | --- |
@@ -26,7 +27,8 @@ the same command right on Linux, whose `base64` wraps at 76 characters.
 | `IOS_EMBEDDED_PROFILES` | Package, maintenance `verify-signing` | When `.github/delivery.json` declares `embedded_targets` |
 
 Package and Deploy internal check their keys before they read the ledger or reserve a
-build number. A missing key fails the job with one line that names it, such as
+build number. A missing key, or a build file or extension profile entry that is not
+base64, fails the job with one line that names it, such as
 ``✗ Package: `ios-delivery` environment is missing `ASC_KEY_ID`.`` Add the key, then use
 **Re-run failed jobs**.
 
