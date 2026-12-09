@@ -7,9 +7,6 @@ inputs:
   delivery-enabled:
     description: Existing IOS_DELIVERY_ENABLED switch, exactly true or false.
     required: true
-  credential-scope:
-    description: Where the delivery secrets live, environment or repository.
-    required: true
   github-token:
     description: Job token with the job's minimum permissions.
     default: ${{ github.token }}
@@ -96,7 +93,6 @@ runs:
         DELIVERY_ACTION_SHA: ${{ github.action_ref }}
         DELIVERY_ACTION_BRANCH: ${{ inputs.branch }}
         IOS_DELIVERY_ENABLED: ${{ inputs.delivery-enabled }}
-        DELIVERY_CREDENTIAL_SCOPE: ${{ inputs.credential-scope }}
       run: |
         tool_root="$(cd "$ACTION_PATH/.." && pwd)"
         runtime="$RUNNER_TEMP/mobile-delivery-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB"

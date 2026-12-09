@@ -105,7 +105,6 @@ jobs:
       runner: '"macos-26"'
       light-runner: '"ubuntu-latest"'
       delivery-enabled: ${{ vars.IOS_DELIVERY_ENABLED }}
-      credential-scope: environment
     secrets:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       # …each named delivery secret, as in the example
@@ -115,7 +114,8 @@ jobs:
 values: a label, a list of labels, or a `{"group": …, "labels": […]}` object. The optional
 `light-runner`, default `"ubuntu-latest"`, runs the jobs that run no app checks: Signoff, a
 signed-off Commit stage and the two reporters. Set it to self-hosted labels to keep every job
-off GitHub-hosted runners; it then queues behind the app's checks on a busy runner. The jobs render as `Pipeline / Signoff`, `Pipeline / Commit stage`,
+off GitHub-hosted runners; it then queues behind the app's checks on a busy runner. The jobs
+render as `Pipeline / Signoff`, `Pipeline / Commit stage`,
 `Pipeline / Acceptance stage`, `Pipeline / Package` and `Pipeline / Deploy internal`.
 Require `Pipeline / Commit stage` for merges. The shared jobs check out this repository at
 the called commit with `job.workflow_sha`, which needs runner v2.334.0 or newer.
@@ -125,15 +125,6 @@ minimum. The stage jobs read only contents and statuses and never receive a secr
 `ios-delivery` environment. Package and Deploy internal are the only jobs that bind the
 named secrets. Pass each secret by its own name; `secrets: inherit` is refused.
 
-`credential-scope` says where the secrets live:
-
-- `environment`: Package and Deploy internal declare the `ios-delivery` environment and read
-  its secrets. GitHub still requires the caller to pass each secret by name; an environment
-  secret takes precedence over a repository secret of the same name.
-- `repository`: repository secrets for private repositories on GitHub Free. The caller may
-  trigger only on `push` to `branches: [<branch>]` and `pull_request`. Read
-  [private repository secrets](private-repository-secrets.md) for the trust boundary.
-
 `build-files` and `embedded-profiles` become the optional `IOS_BUILD_FILES` and
 `IOS_EMBEDDED_PROFILES` secrets, with the same JSON. Apps that declare `build_environment`
 values keep `ci.yml` and `testflight-deploy.yml`: stage commands would need those values,
@@ -142,6 +133,25 @@ and the stage jobs take no secrets. `callerChecks` refuses such a Pipeline calle
 The Acceptance stage runs only for pushes to `branch`, after the Commit stage passes. Its
 concurrency is newest wins: one run and one pending run per branch, and a newer push
 replaces the pending one.
+
+## Credentials
+
+Fish Hook apps keep every delivery credential in the `ios-delivery` environment. There is
+no other choice: Package and Deploy internal always declare
+`environment: { name: ios-delivery, deployment: false }`, and `callerChecks` refuses a
+caller input such as `credential-scope`.
+
+- Restrict `ios-delivery` to the integration branch with a custom deployment branch policy,
+  such as `main` only. GitHub then refuses any job that names the environment from another
+  branch, before it starts.
+- Add each named secret to the environment: `ASC_KEY_ID`, `ASC_ISSUER_ID`,
+  `ASC_PRIVATE_KEY`, `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD`,
+  `IOS_PROFILE_BASE64` and `IOS_RECEIPT_TOKEN`, plus the secrets the caller composes into
+  `IOS_BUILD_FILES` and `IOS_EMBEDDED_PROFILES`.
+- The caller still passes each secret by its own name; GitHub requires that for a reusable
+  workflow. An environment secret takes precedence over a repository secret of the same
+  name, so a repository copy is used only when the environment lacks that name. Delete the
+  repository copies once the environment holds them.
 
 ## Package and Deploy internal
 

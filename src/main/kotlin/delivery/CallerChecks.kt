@@ -167,10 +167,9 @@ internal val pipelineCallerPermissions =
 private val requiredPipelineSecrets =
     pipelineSecrets.keys - setOf("IOS_BUILD_FILES", "IOS_EMBEDDED_PROFILES")
 
-// A shared Pipeline caller: named secrets only, the switch from the repository variable, an
-// explicit
-// credential scope, and pushes only from integration branches, so receipt tags and untrusted
-// pull_request_target code never run it.
+// A shared Pipeline caller: named secrets only, the switch from the repository variable, no
+// credential choice (the ios-delivery environment holds them) and pushes only from integration
+// branches, so receipt tags and untrusted pull_request_target code never run it.
 internal fun validatePipelineCaller(
     file: String,
     name: String,
@@ -221,9 +220,8 @@ internal fun validatePipelineCaller(
     require(switch == "\${{ vars.IOS_DELIVERY_ENABLED }}" || switch == "false") {
         "$caller: with: delivery-enabled must be \${{ vars.IOS_DELIVERY_ENABLED }}, or 'false' for stages only"
     }
-    val scope = inputs["credential-scope"]
-    require(scope in credentialScopes) {
-        "$caller: with: credential-scope must be environment or repository"
+    require(inputs.keys.all { it in pipelineInputs }) {
+        "$caller: with: the Pipeline takes only ${pipelineInputs}; Fish Hook apps keep delivery credentials in the ios-delivery environment, so remove ${inputs.keys.filter { it !in pipelineInputs }}"
     }
     val secrets = job["secrets"]
     require(secrets != "inherit") {
@@ -248,20 +246,6 @@ internal fun validatePipelineCaller(
         "$caller: delivery secrets carry only named secrets"
     }
     named.values.forEach { secretReferences(it.toString()) }
-    if (scope == "repository") {
-        // Repository secrets have no environment branch rules: only the filtered integration
-        // push may run the jobs that bind them.
-        require(triggers.keys.all { it in setOf("push", "pull_request") }) {
-            "$caller: repository-scoped credentials allow only push and pull_request triggers"
-        }
-        require(
-            branches == listOf(branch) &&
-                push?.get("branches-ignore") == null &&
-                push?.get("tags-ignore") == null
-        ) {
-            "$caller: repository-scoped credentials require push: { branches: [$branch] }"
-        }
-    }
 }
 
 // A runs-on value as JSON: a label, a list of labels, or a runner group with optional labels.
@@ -310,10 +294,7 @@ internal fun validatePipelineRun(root: Path, env: Map<String, String>) {
         else emptyList()
     validatePipelineCaller(file, name.toString(), document, job, buildNames)
     val inputs = yamlMapping(job["with"])
-    require(
-        inputs["branch"] == env["DELIVERY_ACTION_BRANCH"] &&
-            inputs["credential-scope"] == env["DELIVERY_CREDENTIAL_SCOPE"]
-    ) {
-        ".github/workflows/$file: the caller's branch and credential-scope differ from this run's"
+    require(inputs["branch"] == env["DELIVERY_ACTION_BRANCH"]) {
+        ".github/workflows/$file: the caller's branch differs from this run's"
     }
 }

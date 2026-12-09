@@ -28,7 +28,6 @@ internal class DeliveryCompositeChecks {
         mapOf(
             "DELIVERY_ACTION_BRANCH" to "\${{ inputs.branch }}",
             "IOS_DELIVERY_ENABLED" to "\${{ inputs.delivery-enabled }}",
-            "DELIVERY_CREDENTIAL_SCOPE" to "\${{ inputs.credential-scope }}",
         )
     private val bindings =
         mapOf(
@@ -107,7 +106,7 @@ internal class DeliveryCompositeChecks {
                 "$file: engine cache and installation steps must match the verify composite and run first"
             }
             require(yamlMapping(steps[3]["env"]).filterKeys { it in switches.keys } == switches) {
-                "$file: pass the branch, delivery switch and credential scope to engine setup"
+                "$file: pass the branch and delivery switch to engine setup"
             }
             require(steps.mapNotNull(::phase) == expected) {
                 "$file: delivery phases must be exactly $expected in order"

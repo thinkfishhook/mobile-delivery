@@ -31,8 +31,8 @@ format. Releases use [Semantic Versioning](https://semver.org/).
   once. Package packages only a Candidate: it checks this run's stage jobs through the
   Actions API before reserving a number. Deploy internal uploads only that sealed package
   and re-checks the branch tip before upload. A superseded commit is skipped, not cancelled.
-  Only these jobs bind secrets, from the `ios-delivery` environment or repository secrets
-  (`credential-scope`). New `package prepare` and `deploy internal` commands, `package` and
+  Only these jobs bind secrets, always from the `ios-delivery` environment, and they first
+  check that each credential is set and the run is an integration push. New `package prepare` and `deploy internal` commands, `package` and
   `deploy-internal` composites, and Package and Deploy internal incident reporting. The
   [example](examples/pipeline/.github) replaces `ci.yml` and `testflight-deploy.yml`; see the
   [migration steps](docs/pipeline-stages.md#move-an-app-from-ciyml-and-testflight-deployyml).
@@ -40,7 +40,7 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Pipeline callers grant `contents: write, actions: read, checks: read, issues: write,
-  statuses: read`, pass `delivery-enabled` and `credential-scope`, and name the job
+  statuses: read`, pass `delivery-enabled`, and name the job
   `Pipeline`. The reporter accepts role `package` and finds a reusable workflow's job by
   its own name.
 

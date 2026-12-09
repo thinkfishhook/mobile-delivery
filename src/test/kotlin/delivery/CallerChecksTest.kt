@@ -134,9 +134,9 @@ class CallerChecksTest {
                         "delivery-enabled: true",
                     ) to "delivery-enabled",
                     original.replace(
-                        "credential-scope: environment",
-                        "credential-scope: organization",
-                    ) to "credential-scope",
+                        "      branch: main\n",
+                        "      branch: main\n      credential-scope: repository\n",
+                    ) to "ios-delivery environment",
                     original.replace("  pull_request:\n", "  pull_request_target:\n") to
                         "pull_request_target",
                     original.replace("  push:\n    branches: [main]\n", "  push:\n") to "branches",
@@ -166,36 +166,6 @@ class CallerChecksTest {
                 )
             val failure = assertFails { CallerChecks().validate(root) }
             assertContains(failure.message.orEmpty(), "one coherent full SHA")
-        }
-
-    @Test
-    fun `pipeline callers support repository secrets only for filtered integration pushes`() =
-        temp { root ->
-            val workflow = pipelineExample(root)
-            val repository =
-                workflow
-                    .readText()
-                    .replace("credential-scope: environment", "credential-scope: repository")
-            workflow.writeText(repository)
-            CallerChecks().validate(root)
-            for ((change, problem) in
-                listOf(
-                    repository.replace(
-                        "    branches: [main]\n  pull_request:",
-                        "    branches: [main, release]\n  pull_request:",
-                    ) to "branches: [main]",
-                    repository.replace(
-                        "  pull_request:\n",
-                        "  workflow_dispatch:\n  pull_request:\n",
-                    ) to "only push and pull_request",
-                )) {
-                assertNotEquals(repository, change)
-                workflow.writeText(change)
-                assertContains(
-                    assertFails { CallerChecks().validate(root) }.message.orEmpty(),
-                    problem,
-                )
-            }
         }
 
     @Test
@@ -242,17 +212,8 @@ class CallerChecksTest {
             mapOf(
                 "GITHUB_WORKFLOW_REF" to "owner/app/.github/workflows/pipeline.yml@refs/heads/main",
                 "DELIVERY_ACTION_BRANCH" to "main",
-                "DELIVERY_CREDENTIAL_SCOPE" to "environment",
             )
         validatePipelineRun(root, env)
-        assertContains(
-            assertFails {
-                validatePipelineRun(root, env + ("DELIVERY_CREDENTIAL_SCOPE" to "repository"))
-            }
-                .message
-                .orEmpty(),
-            "credential-scope",
-        )
         assertContains(
             assertFails { validatePipelineRun(root, env + ("DELIVERY_ACTION_BRANCH" to "release")) }
                 .message

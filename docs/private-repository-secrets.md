@@ -48,11 +48,10 @@ actual branch throughout, including the action's `with.branch` and reporter's
    job. Do not use `pull_request_target` to run app code. Run `mobile-delivery
    callerChecks` from the app root to check the installed callers.
 
-For the [shared Pipeline](pipeline-stages.md#call-the-shared-pipeline), set
-`credential-scope: repository` on the caller and keep its push trigger at
-`branches: [main]`. Pass each secret by name under `secrets:`. Only the Package and
-Deploy internal jobs bind them, and only for pushes to `main`; maintenance, release and
-rollout callers keep the steps above.
+The [shared Pipeline](pipeline-stages.md#credentials) does not use repository secrets:
+its Package and Deploy internal jobs always read the `ios-delivery` environment, which
+needs a plan with environments for private repositories. Maintenance, release and rollout
+callers keep the steps above.
 
 CI preparation can use App Store Connect and signing credentials. Manual TestFlight
 preparation uses the same inputs, while the upload phase uses App Store Connect and

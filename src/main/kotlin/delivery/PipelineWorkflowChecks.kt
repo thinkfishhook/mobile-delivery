@@ -2,6 +2,19 @@ package delivery
 
 // Stage composites a reusable workflow may run from its own checkout at the called commit.
 internal const val PIPELINE_CHECKOUT = ".mobile-delivery"
+internal val pipelineInputs =
+    setOf(
+        "branch",
+        "runner",
+        "light-runner",
+        "acceptance-runner",
+        "commit-timeout-minutes",
+        "acceptance-timeout-minutes",
+        "delivery-enabled",
+        "package-runner",
+        "package-timeout-minutes",
+        "deploy-timeout-minutes",
+    )
 internal val pipelineComposites =
     setOf(
         "signoff-check",
@@ -83,9 +96,6 @@ private val deliveryJobs =
             ),
     )
 
-private const val CREDENTIAL_ENVIRONMENT =
-    "\${{ inputs.credential-scope == 'environment' && 'ios-delivery' || '' }}"
-
 private val stageJobs =
     linkedMapOf(
         "signoff" to Triple("Signoff", "signoff-check", setOf("contents", "statuses")),
@@ -123,6 +133,10 @@ internal fun validatePipelineWorkflow(document: Map<*, *>, file: String) {
     }
     require((call["secrets"] as Map<*, *>).values.all { yamlMapping(it)["required"] == false }) {
         "$file: delivery secrets are optional so a disabled Pipeline needs none"
+    }
+    val inputs = yamlMapping(call["inputs"]).keys
+    require(inputs == pipelineInputs) {
+        "$file: expected inputs $pipelineInputs; Fish Hook apps keep delivery credentials in the ios-delivery environment, so there is no credential choice"
     }
     val jobs = yamlMapping(document["jobs"])
     val expected = stageJobs.keys + deliveryJobs.keys + pipelineReporters.keys
@@ -272,8 +286,8 @@ private fun validateDeliveryJob(
     ) {
         "$location: join the delivery run lock: concurrency: { group: ios-delivery, queue: max, cancel-in-progress: false }"
     }
-    require(job["environment"] == mapOf("name" to CREDENTIAL_ENVIRONMENT, "deployment" to false)) {
-        "$location: select the ios-delivery environment from credential-scope: environment: { name: $CREDENTIAL_ENVIRONMENT, deployment: false }"
+    require(job["environment"] == mapOf("name" to DELIVERY_ENVIRONMENT, "deployment" to false)) {
+        "$location: Fish Hook apps keep delivery credentials in the ios-delivery environment: environment: { name: $DELIVERY_ENVIRONMENT, deployment: false }"
     }
     val steps = workflowSteps(job)
     validateStageSteps(file, id, policy.composite, steps)
@@ -281,12 +295,11 @@ private fun validateDeliveryJob(
     val credentials = with.filterValues { secretReferences(it.toString()).isNotEmpty() }
     require(
         credentials == policy.bindings.mapValues { "\${{ secrets.${it.value} }}" } &&
-            with.keys.containsAll(listOf("branch", "delivery-enabled", "credential-scope")) &&
+            with.keys.containsAll(listOf("branch", "delivery-enabled")) &&
             with["branch"] == "\${{ inputs.branch }}" &&
-            with["delivery-enabled"] == "\${{ inputs.delivery-enabled }}" &&
-            with["credential-scope"] == "\${{ inputs.credential-scope }}"
+            with["delivery-enabled"] == "\${{ inputs.delivery-enabled }}"
     ) {
-        "$location: bind exactly ${policy.bindings} from secrets, and the branch, switch and credential scope from inputs"
+        "$location: bind exactly ${policy.bindings} from secrets, and the branch and switch from inputs"
     }
     if (id == "package")
         require(

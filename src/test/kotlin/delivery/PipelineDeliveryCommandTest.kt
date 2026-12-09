@@ -99,7 +99,6 @@ class PipelineDeliveryCommandTest {
                 "GITHUB_OUTPUT" to root.resolve("output").toString(),
                 "GITHUB_STEP_SUMMARY" to root.resolve("summary.md").toString(),
                 "DELIVERY_ACTION_BRANCH" to "trunk",
-                "DELIVERY_CREDENTIAL_SCOPE" to "repository",
                 "IOS_DELIVERY_ENABLED" to "true",
                 "ASC_KEY_ID" to "SYNTHETICKEY",
                 "ASC_ISSUER_ID" to "00000000-0000-0000-0000-000000000000",
@@ -186,25 +185,15 @@ class PipelineDeliveryCommandTest {
     }
 
     @Test
-    fun `missing delivery secrets and an unknown credential scope are owner actions`() =
-        temp { root ->
-            val remote = Remote(tip = sha, jobs = passed)
-            val missing =
-                run(root, remote, "deploy", "internal", env = mapOf("IOS_RECEIPT_TOKEN" to ""))
-            assertTrue(
-                missing.errors.first().startsWith("::error title=Deploy internal::Owner action:")
-            )
-            assertContains(missing.errors.first(), "IOS_RECEIPT_TOKEN")
-            val scope =
-                run(
-                    root,
-                    remote,
-                    "package",
-                    "prepare",
-                    env = mapOf("DELIVERY_CREDENTIAL_SCOPE" to "organization"),
-                )
-            assertContains(scope.errors.first(), "Owner action: credential-scope")
-        }
+    fun `missing delivery secrets are owner actions`() = temp { root ->
+        val remote = Remote(tip = sha, jobs = passed)
+        val missing =
+            run(root, remote, "deploy", "internal", env = mapOf("IOS_RECEIPT_TOKEN" to ""))
+        assertTrue(
+            missing.errors.first().startsWith("::error title=Deploy internal::Owner action:")
+        )
+        assertContains(missing.errors.first(), "IOS_RECEIPT_TOKEN")
+    }
 
     @Test
     fun `package and deploy run only for a push to the integration branch`() = temp { root ->
@@ -340,7 +329,6 @@ class PipelineDeliveryCommandTest {
                             "owner/app/.github/workflows/pipeline.yml@refs/heads/main",
                         "DELIVERY_ACTION_BRANCH" to "main",
                         "IOS_DELIVERY_ENABLED" to "true",
-                        "DELIVERY_CREDENTIAL_SCOPE" to "environment",
                     ),
                     RecordingCommands(),
                 )
@@ -351,7 +339,6 @@ class PipelineDeliveryCommandTest {
                         "DELIVERY_ACTION_BRANCH",
                         "main",
                         "IOS_DELIVERY_ENABLED",
-                        "DELIVERY_CREDENTIAL_SCOPE",
                     )) assertContains(text, expected)
             }
             assertFails {
@@ -366,7 +353,6 @@ class PipelineDeliveryCommandTest {
                             "owner/app/.github/workflows/pipeline.yml@refs/heads/main",
                         "DELIVERY_ACTION_BRANCH" to "release",
                         "IOS_DELIVERY_ENABLED" to "true",
-                        "DELIVERY_CREDENTIAL_SCOPE" to "environment",
                     ),
                     RecordingCommands(),
                 )

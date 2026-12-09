@@ -68,7 +68,6 @@ internal fun configureComposite(env: Map<String, String>, root: Path = Path.of("
                 "DELIVERY_ACTION_BRANCH" to branch,
                 "DELIVERY_INPUTS" to json.encodeToString(WorkflowInputs(branch = branch)),
                 "IOS_DELIVERY_ENABLED" to env["IOS_DELIVERY_ENABLED"].orEmpty(),
-                "DELIVERY_CREDENTIAL_SCOPE" to env["DELIVERY_CREDENTIAL_SCOPE"].orEmpty(),
             ),
             Path.of(env.getValue("GITHUB_ENV")),
         )

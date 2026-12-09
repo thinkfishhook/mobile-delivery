@@ -3,13 +3,11 @@ package delivery
 import java.nio.file.Path
 import kotlinx.serialization.json.*
 
-// A failure only the owner can repair: a switch, a missing secret or the credential scope.
+// A failure only the owner can repair: a switch or a missing secret.
 internal class OwnerAction(message: String) : IllegalArgumentException(message)
 
 // The stage jobs of this run do not prove this commit passed every stage.
 internal class NotACandidate(message: String) : IllegalArgumentException(message)
-
-internal val credentialScopes = setOf("environment", "repository")
 
 // The Pipeline gates Package and Deploy internal on the existing switch, validated as gate does.
 internal fun deliverySwitch(env: Map<String, String>): Boolean {
@@ -19,14 +17,6 @@ internal fun deliverySwitch(env: Map<String, String>): Boolean {
             "IOS_DELIVERY_ENABLED must be exactly true or false; found '${value ?: "unset"}'. Set the repository or ios-delivery environment variable explicitly."
         )
     return value == "true"
-}
-
-internal fun requireCredentialScope(env: Map<String, String>) {
-    val scope = env["DELIVERY_CREDENTIAL_SCOPE"]
-    if (scope !in credentialScopes)
-        throw OwnerAction(
-            "credential-scope must be environment or repository; found '${scope ?: "unset"}'. Set it on the Pipeline caller."
-        )
 }
 
 // One line naming what failed. Owner repairs say so first; anything else names the failure and
@@ -209,7 +199,6 @@ internal class CandidateDelivery(
         val sha = env["GITHUB_SHA"].orEmpty()
         try {
             if (!deliverySwitch(env)) return report.disabled(sha)
-            requireCredentialScope(env)
             val config = DeliveryConfig.load(root, env)
             val request = ciPreparationRequest(env, config.bundleId, branch)
             val tool = SplitTool(root, config, commands, env)

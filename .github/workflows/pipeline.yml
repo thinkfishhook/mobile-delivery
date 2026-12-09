@@ -34,10 +34,6 @@ on:
         description: Pass vars.IOS_DELIVERY_ENABLED, exactly true or false. false skips Package and Deploy internal; the stages still run.
         type: string
         required: true
-      credential-scope:
-        description: Where the delivery secrets live, environment (the ios-delivery environment) or repository (repository secrets).
-        type: string
-        required: true
       package-runner:
         description: JSON runs-on value for Package and Deploy internal. Defaults to runner.
         type: string
@@ -163,9 +159,8 @@ jobs:
     if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', inputs.branch) && inputs.delivery-enabled != 'false'
     runs-on: ${{ fromJSON(inputs.package-runner != '' && inputs.package-runner || inputs.runner) }}
     timeout-minutes: ${{ inputs.package-timeout-minutes }}
-    environment:
-      name: ${{ inputs.credential-scope == 'environment' && 'ios-delivery' || '' }}
-      deployment: false
+    # Fish Hook apps keep delivery credentials in the ios-delivery environment, limited to main.
+    environment: { name: ios-delivery, deployment: false }
     permissions: { contents: write, actions: read, issues: write }
     # Shared with maintenance and App Store jobs: ledger and Apple writes stay serialized.
     concurrency: { group: ios-delivery, queue: max, cancel-in-progress: false }
@@ -192,7 +187,6 @@ jobs:
         with:
           branch: ${{ inputs.branch }}
           delivery-enabled: ${{ inputs.delivery-enabled }}
-          credential-scope: ${{ inputs.credential-scope }}
           commit-configuration: ${{ needs.commit.outputs.configuration }}
           acceptance-configuration: ${{ needs.acceptance.outputs.configuration }}
           asc-key-id: ${{ secrets.ASC_KEY_ID }}
@@ -210,9 +204,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', inputs.branch) && needs.package.outputs.packaged == 'true'
     runs-on: ${{ fromJSON(inputs.package-runner != '' && inputs.package-runner || inputs.runner) }}
     timeout-minutes: ${{ inputs.deploy-timeout-minutes }}
-    environment:
-      name: ${{ inputs.credential-scope == 'environment' && 'ios-delivery' || '' }}
-      deployment: false
+    environment: { name: ios-delivery, deployment: false }
     permissions: { contents: read, actions: read, issues: write }
     concurrency: { group: ios-delivery, queue: max, cancel-in-progress: false }
     steps:
@@ -233,7 +225,6 @@ jobs:
         with:
           branch: ${{ inputs.branch }}
           delivery-enabled: ${{ inputs.delivery-enabled }}
-          credential-scope: ${{ inputs.credential-scope }}
           asc-key-id: ${{ secrets.ASC_KEY_ID }}
           asc-issuer-id: ${{ secrets.ASC_ISSUER_ID }}
           asc-private-key: ${{ secrets.ASC_PRIVATE_KEY }}
