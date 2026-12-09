@@ -1,0 +1,176 @@
+# Delivery credentials
+
+Every Fish Hook app keeps its delivery credentials in its own `ios-delivery` environment,
+restricted to the integration branch `main`. This page lists each key: what it is, which
+job reads it, where it comes from and how to store it. See
+[Credentials](pipeline-stages.md#credentials) for why the environment is the only place.
+
+Run each command from the app checkout, so `gh` picks the app repository. A command either
+reads the value from a file on stdin or prompts for it. Never pass a value as an argument:
+it would stay in your shell history and process list. Rerun the same command to rotate a
+key. `gh secret list --env ios-delivery` shows names and update dates, never values.
+
+Base64 values must be one line. macOS `base64` writes one line already; `tr -d '\n'` keeps
+the same command right on Linux, whose `base64` wraps at 76 characters.
+
+| Key | Read by | Required |
+| --- | --- | --- |
+| `ASC_KEY_ID` | Package, Deploy internal, maintenance, App Store jobs | Always |
+| `ASC_ISSUER_ID` | Package, Deploy internal, maintenance, App Store jobs | Always |
+| `ASC_PRIVATE_KEY` | Package, Deploy internal, maintenance, App Store jobs | Always |
+| `IOS_DISTRIBUTION_P12_BASE64` | Package, maintenance `verify-signing` | Always |
+| `IOS_DISTRIBUTION_P12_PASSWORD` | Package, maintenance `verify-signing` | Always |
+| `IOS_PROFILE_BASE64` | Package, maintenance `verify-signing` | Always |
+| `IOS_RECEIPT_TOKEN` | Deploy internal, maintenance, App Store release | Always |
+| `IOS_BUILD_FILES` | Package | When `.github/delivery.json` declares `build_files` |
+| `IOS_EMBEDDED_PROFILES` | Package, maintenance `verify-signing` | When `.github/delivery.json` declares `embedded_targets` |
+
+Package and Deploy internal check their keys before they read the ledger or reserve a
+build number. A missing key fails the job with one line that names it, such as
+``✗ Package: `ios-delivery` environment is missing `ASC_KEY_ID`.`` Add the key, then use
+**Re-run failed jobs**.
+
+## App Store Connect API key
+
+One team API key serves every job that talks to App Store Connect: upload, TestFlight
+group assignment, receipts, maintenance and App Store release. In
+[App Store Connect](https://appstoreconnect.apple.com), open **Users and Access** >
+**Integrations** > **App Store Connect API** > **Team Keys**, and generate a key with the
+**App Manager** role. The page shows the issuer ID above the key list and the key ID in
+the key's row. Download the `.p8` file at once: Apple offers it only once. Revoke the key
+there to rotate it, then store all three values again.
+
+### `ASC_KEY_ID`
+
+The key's ten-character key ID. Raw text.
+
+```sh
+gh secret set ASC_KEY_ID --env ios-delivery
+```
+
+### `ASC_ISSUER_ID`
+
+The team's issuer ID, a UUID. Raw text.
+
+```sh
+gh secret set ASC_ISSUER_ID --env ios-delivery
+```
+
+### `ASC_PRIVATE_KEY`
+
+The downloaded `AuthKey_<key ID>.p8` file, unchanged: a PKCS#8 PEM private key, including
+its `BEGIN` and `END` lines. Raw, not base64.
+
+```sh
+gh secret set ASC_PRIVATE_KEY --env ios-delivery < AuthKey_ABC123DEFG.p8
+```
+
+## Signing
+
+Package signs the archive with one Apple Distribution identity and an App Store profile
+for each bundle ID. Maintenance `verify-signing` checks the same values without building.
+
+### `IOS_DISTRIBUTION_P12_BASE64`
+
+The Apple Distribution certificate with its private key. In **Keychain Access**, select
+the login keychain, open **My Certificates**, and find **Apple Distribution: <team>**
+(older teams: **iPhone Distribution: <team>**). Expand it to confirm a private key sits
+under it, then choose **File** > **Export Items…**, save as a `.p12` file and set a
+password. Without the private key the export is useless. Base64, one line.
+
+```sh
+base64 < distribution.p12 | tr -d '\n' | gh secret set IOS_DISTRIBUTION_P12_BASE64 --env ios-delivery
+```
+
+### `IOS_DISTRIBUTION_P12_PASSWORD`
+
+The password you set when exporting the `.p12`. Raw text.
+
+```sh
+gh secret set IOS_DISTRIBUTION_P12_PASSWORD --env ios-delivery
+```
+
+### `IOS_PROFILE_BASE64`
+
+The host app's App Store provisioning profile. In the
+[Apple Developer portal](https://developer.apple.com/account/resources/profiles/list), open
+**Certificates, IDs & Profiles** > **Profiles**, add a profile of type
+**Distribution** > **App Store Connect**, choose the app's bundle ID and the same Apple
+Distribution certificate, and download the `.mobileprovision`. Base64, one line.
+
+```sh
+base64 < App.mobileprovision | tr -d '\n' | gh secret set IOS_PROFILE_BASE64 --env ios-delivery
+```
+
+## Receipts
+
+### `IOS_RECEIPT_TOKEN`
+
+A fine-grained GitHub token that writes the immutable `deploy/testflight/<version>/<build>`
+receipt tag after an upload, and that maintenance uses to repair receipts. On GitHub, open
+**Settings** > **Developer settings** > **Personal access tokens** > **Fine-grained
+tokens** > **Generate new token**. Choose the app's organization as resource owner,
+**Only select repositories** with just the app repository, and the repository permissions
+**Contents: Read and write** and **Workflows: Read and write**. GitHub requires Workflows
+when a receipt points to a commit that changes workflow files. Set an expiration and record
+the date where the team tracks renewals; an expired token fails Deploy internal after the
+upload, and a rerun then writes the receipt. Raw text.
+
+```sh
+gh secret set IOS_RECEIPT_TOKEN --env ios-delivery
+```
+
+## App files and extensions
+
+These two keys are not stored themselves. The caller composes each from per-item secrets
+in `pipeline.yml`, and the names of those secrets are the app's choice. Name them after
+what they hold, ending in `_BASE64`.
+
+### `IOS_BUILD_FILES`
+
+A JSON object that maps each `input` declared in `build_files` in `.github/delivery.json`
+to that file's contents, base64. Package writes each file into the archive worktree
+before it builds and removes it afterwards. Typical files are an SDK's client
+configuration, such as Firebase's `GoogleService-Info.plist` from the
+[Firebase console](https://console.firebase.google.com) > **Project settings** >
+**General** > **Your apps**, and an app's release-only `.xcconfig`. Keep each file out of
+Git and store it as its own secret:
+
+```sh
+base64 < GoogleService-Info.plist | tr -d '\n' | gh secret set SDK_PLIST_BASE64 --env ios-delivery
+```
+
+Then compose the object in the caller, one property per declared input:
+
+```yaml
+IOS_BUILD_FILES: '{"SDK_PLIST":"${{ secrets.SDK_PLIST_BASE64 }}"}'
+```
+
+Package reports an empty entry by its input, such as
+``✗ Package: `ios-delivery` environment is missing `IOS_BUILD_FILES` entry `SDK_PLIST`.``
+
+### `IOS_EMBEDDED_PROFILES`
+
+A JSON object that maps each extension bundle ID declared in `embedded_targets` to its
+own App Store profile, base64. Create one profile per extension in the Apple Developer
+portal exactly as for `IOS_PROFILE_BASE64`, choosing the extension's bundle ID, such as a
+widget's `com.example.app.Widget` or a notification service's
+`com.example.app.Notification`, and the same Apple Distribution certificate. Store each
+as its own secret:
+
+```sh
+base64 < Widget.mobileprovision | tr -d '\n' | gh secret set IOS_WIDGET_PROFILE_BASE64 --env ios-delivery
+base64 < Notification.mobileprovision | tr -d '\n' | gh secret set IOS_NOTIFICATION_PROFILE_BASE64 --env ios-delivery
+```
+
+Then compose the object in the caller, and pass the same object as `embedded-profiles` to
+maintenance so `verify-signing` checks it:
+
+```yaml
+IOS_EMBEDDED_PROFILES: >-
+  {"com.example.app.Widget":"${{ secrets.IOS_WIDGET_PROFILE_BASE64 }}",
+  "com.example.app.Notification":"${{ secrets.IOS_NOTIFICATION_PROFILE_BASE64 }}"}
+```
+
+Package reports an empty entry by its bundle ID, such as
+``✗ Package: `ios-delivery` environment is missing `IOS_EMBEDDED_PROFILES` entry `com.example.app.Widget`.``

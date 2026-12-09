@@ -7,6 +7,9 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `docs/credentials.md` documents every `ios-delivery` key: what it is, which job reads
+  it, where to get it and the `gh secret set` command that stores it. A test fails when the
+  Pipeline or its example binds a secret the page does not cover.
 - Set `testflight_internal_only` to `true` to restrict CI and manual TestFlight
   builds to internal testers at export. Reruns preserve the sealed IPA and App
   Store promotion skips restricted builds. The default export remains eligible

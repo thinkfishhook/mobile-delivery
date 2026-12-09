@@ -148,7 +148,10 @@ caller input such as `credential-scope`.
 - Add each named secret to the environment: `ASC_KEY_ID`, `ASC_ISSUER_ID`,
   `ASC_PRIVATE_KEY`, `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD`,
   `IOS_PROFILE_BASE64` and `IOS_RECEIPT_TOKEN`, plus the secrets the caller composes into
-  `IOS_BUILD_FILES` and `IOS_EMBEDDED_PROFILES`.
+  `IOS_BUILD_FILES` and `IOS_EMBEDDED_PROFILES`. [Delivery credentials](credentials.md)
+  says what each key is, which job reads it, where to get it and how to store it.
+- Maintenance, App Store release and App Store rollout read the same keys, so their jobs
+  declare the same environment.
 - The caller still passes each secret by its own name; GitHub requires that for a reusable
   workflow. An environment secret takes precedence over a repository secret of the same
   name, so a repository copy is used only when the environment lacks that name. Delete the
