@@ -55,6 +55,49 @@ class CandidateProofTest {
         assertContains(error.message.orEmpty(), message)
     }
 
+    // Runs recorded from the Drippy trial on 2026-12-09, trimmed to the fields the proof reads.
+    private fun recorded(name: String): Pair<CandidateProof, PreparationRequest> {
+        val recording = json.parseToJsonElement(resource("pipeline-runs/$name.json")).jsonObject
+        val run = recording.getValue("run").jsonObject
+        val attempts =
+            recording
+                .getValue("attempts")
+                .jsonObject
+                .mapKeys { it.key.toInt() }
+                .mapValues {
+                    it.value.jsonArray.map(JsonElement::jsonObject)
+                }
+        val request =
+            preparationRequest(
+                    sha = run.getValue("head_sha").jsonPrimitive.content,
+                    ref = "refs/heads/main",
+                )
+                .copy(
+                    repository = "thinkfishhook/Drippy",
+                    producer =
+                        PackageProducer(
+                            run.getValue("path").jsonPrimitive.content,
+                            run.getValue("id").jsonPrimitive.content,
+                            run.getValue("run_attempt").jsonPrimitive.int,
+                        ),
+                )
+        return CandidateProof(run) { attempts[it].orEmpty() } to request
+    }
+
+    @Test
+    fun `recorded runs whose Acceptance stage failed or was replaced are not proof`() {
+        for ((name, conclusion) in
+            listOf(
+                "drippy-acceptance-failed" to "failure",
+                "drippy-acceptance-replaced" to "cancelled",
+            )) {
+            val (proof, request) = recorded(name)
+            refuses("Acceptance stage did not pass on ${request.sha} in this run ($conclusion)") {
+                proof.require(request, "main", configuration, digests())
+            }
+        }
+    }
+
     @Test
     fun `both stages passed on this exact commit in this run`() {
         proof(attempts = mapOf(2 to passed)).require(request, "trunk", configuration, digests())

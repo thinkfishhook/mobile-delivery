@@ -1,0 +1,60 @@
+{
+  "source": "https://github.com/thinkfishhook/Drippy/actions/runs/48350671599 (trimmed to the fields CandidateProof reads)",
+  "run": {
+    "id": 48350671599,
+    "run_attempt": 1,
+    "head_sha": "2f9653967eb5aca597f373d4d5b26b2b237004b4",
+    "event": "push",
+    "head_branch": "main",
+    "path": ".github/workflows/pipeline.yml",
+    "head_repository": {
+      "full_name": "thinkfishhook/Drippy"
+    }
+  },
+  "attempts": {
+    "1": [
+      {
+        "name": "Pipeline / Signoff",
+        "conclusion": "success",
+        "head_sha": "2f9653967eb5aca597f373d4d5b26b2b237004b4",
+        "run_attempt": 1
+      },
+      {
+        "name": "Pipeline / Commit stage",
+        "conclusion": "success",
+        "head_sha": "2f9653967eb5aca597f373d4d5b26b2b237004b4",
+        "run_attempt": 1
+      },
+      {
+        "name": "Pipeline / Acceptance stage",
+        "conclusion": "failure",
+        "head_sha": "2f9653967eb5aca597f373d4d5b26b2b237004b4",
+        "run_attempt": 1
+      },
+      {
+        "name": "Pipeline / Package",
+        "conclusion": "skipped",
+        "head_sha": "2f9653967eb5aca597f373d4d5b26b2b237004b4",
+        "run_attempt": 1
+      },
+      {
+        "name": "Pipeline / Report Package",
+        "conclusion": "skipped",
+        "head_sha": "2f9653967eb5aca597f373d4d5b26b2b237004b4",
+        "run_attempt": 1
+      },
+      {
+        "name": "Pipeline / Deploy internal",
+        "conclusion": "skipped",
+        "head_sha": "2f9653967eb5aca597f373d4d5b26b2b237004b4",
+        "run_attempt": 1
+      },
+      {
+        "name": "Pipeline / Report Deploy internal",
+        "conclusion": "skipped",
+        "head_sha": "2f9653967eb5aca597f373d4d5b26b2b237004b4",
+        "run_attempt": 1
+      }
+    ]
+  }
+}
