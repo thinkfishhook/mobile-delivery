@@ -325,6 +325,30 @@ class PipelineStageCommandTest {
     }
 
     @Test
+    fun `a test gate failure says what the gate counted in words`() {
+        fun gate(counts: String) =
+            stageHeadline(
+                VerificationFailure(
+                    "application-tests",
+                    FailureKind.VALIDATION,
+                    "Test gate failed: /tmp/delivery-source-1/source/build/tests/AppTests.xcresult: $counts",
+                )
+            )
+        assertEquals(
+            "AppTests.xcresult: 3 skipped of 204 tests; the test gate requires every test to run and pass",
+            gate("[204, 0, 0, 3]"),
+        )
+        assertEquals(
+            "AppTests.xcresult: 1 failed and 2 errored of 9 tests; the test gate requires every test to run and pass",
+            gate("[9, 1, 2, 0]"),
+        )
+        assertEquals(
+            "AppTests.xcresult: no tests ran; the test gate needs at least one",
+            gate("[0, 0, 0, 0]"),
+        )
+    }
+
+    @Test
     fun `short test names drop packages and test bundle targets`() {
         assertEquals("LoginTests.signIn", shortTestName("com.example.app.LoginTests.signIn"))
         assertEquals("LoginTests/testSignIn()", shortTestName("AppUITests/LoginTests/testSignIn()"))
