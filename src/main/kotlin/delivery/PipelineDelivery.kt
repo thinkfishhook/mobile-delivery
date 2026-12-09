@@ -58,9 +58,15 @@ private fun entries(secret: String, raw: String?, keys: List<String>, what: Stri
         } catch (_: Exception) {
             return listOf("`$secret` (not a JSON object of $what)")
         }
-    return keys
-        .filter { (values[it] as? JsonPrimitive)?.takeIf { it.isString }?.content.isNullOrBlank() }
-        .map { "`$secret` entry `$it`" }
+    return keys.mapNotNull { key ->
+        val value = (values[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        when {
+            value.isNullOrBlank() -> "`$secret` entry `$key`"
+            runCatching { decodeBase64Secret(value) }.isFailure ->
+                "`$secret` entry `$key` (not base64)"
+            else -> null
+        }
+    }
 }
 
 // The stage jobs of this run do not prove this commit passed every stage.

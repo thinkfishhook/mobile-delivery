@@ -2,7 +2,6 @@ package delivery
 
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
-import java.util.Base64
 import kotlin.io.path.*
 import kotlinx.serialization.json.*
 
@@ -42,7 +41,7 @@ internal fun readEmbeddedProfiles(
                 throw embeddedProfileProblem(target, "Missing profile.")
             val input =
                 try {
-                    val bytes = Base64.getDecoder().decode(encoded.content)
+                    val bytes = decodeBase64Secret(encoded.content)
                     val file =
                         temp.resolve("extension-$index.mobileprovision").apply { writeBytes(bytes) }
                     val plist =

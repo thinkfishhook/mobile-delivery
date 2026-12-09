@@ -222,14 +222,15 @@ class PipelineDeliveryCommandTest {
             putJsonObject("ios") {
                 base.getValue("ios").jsonObject.forEach { (key, value) -> put(key, value) }
                 putJsonArray("embedded_targets") {
-                    for (name in listOf("Widget", "Notification")) addJsonObject {
+                    for (name in listOf("Widget", "Notification", "Watch")) addJsonObject {
                         put("target", name)
                         put("bundle_id", "com.example.app.$name")
                     }
                 }
             }
             putJsonArray("build_files") {
-                for (input in listOf("FIREBASE_PLIST", "APP_XCCONFIG")) addJsonObject {
+                for (input in
+                    listOf("FIREBASE_PLIST", "APP_XCCONFIG", "WRAPPED", "RAW_TEXT")) addJsonObject {
                     put("input", input)
                     put("path", "App/$input")
                     put("encoding", "base64")
@@ -251,16 +252,17 @@ class PipelineDeliveryCommandTest {
                 env =
                     mapOf(
                         "DELIVERY_BUILD_FILES" to
-                            """{"FIREBASE_PLIST":"c3ludGhldGlj","APP_XCCONFIG":""}""",
+                            """{"FIREBASE_PLIST":"c3ludGhldGlj","APP_XCCONFIG":"","WRAPPED":"c3ludG\nhldGlj\n","RAW_TEXT":"SYNTHETIC_SETTING = hidden"}""",
                         "IOS_EMBEDDED_PROFILES_BASE64" to
-                            """{"com.example.app.Widget":"c3ludGhldGlj","com.example.app.Notification":""}""",
+                            """{"com.example.app.Widget":"c3ludGhldGlj","com.example.app.Notification":"","com.example.app.Watch":"not base64!"}""",
                     ),
             )
         assertIs<MissingCredentials>(result.error)
         assertContains(
             result.summary,
-            "✗ Package: `ios-delivery` environment is missing `IOS_BUILD_FILES` entry `APP_XCCONFIG` and `IOS_EMBEDDED_PROFILES` entry `com.example.app.Notification`.",
+            "✗ Package: `ios-delivery` environment is missing `IOS_BUILD_FILES` entry `APP_XCCONFIG`, `IOS_BUILD_FILES` entry `RAW_TEXT` (not base64), `IOS_EMBEDDED_PROFILES` entry `com.example.app.Notification` and `IOS_EMBEDDED_PROFILES` entry `com.example.app.Watch` (not base64).",
         )
+        assertFalse("hidden" in result.output + result.summary, "printed a value")
         assertTrue(remote.commands.calls.isEmpty())
         val malformed =
             run(
