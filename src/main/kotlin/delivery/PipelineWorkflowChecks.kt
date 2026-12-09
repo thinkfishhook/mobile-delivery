@@ -93,8 +93,11 @@ private val stageJobs =
         "acceptance" to Triple("Acceptance stage", "acceptance-stage", setOf("contents")),
     )
 
+// Jobs that run no app checks use the caller's light runner, so a caller can keep every job on its
+// own runners.
+private const val LIGHT_RUNNER = "\${{ fromJSON(inputs.light-runner) }}"
 private const val SIGNOFF_RUNNER =
-    "\${{ needs.signoff.outputs.signed-off == 'true' && 'ubuntu-latest' || fromJSON(inputs.runner) }}"
+    "\${{ needs.signoff.outputs.signed-off == 'true' && fromJSON(inputs.light-runner) || fromJSON(inputs.runner) }}"
 private const val INTEGRATION_PUSH =
     "github.event_name == 'push' && github.ref == format('refs/heads/{0}', inputs.branch)"
 
@@ -124,6 +127,14 @@ internal fun validatePipelineWorkflow(document: Map<*, *>, file: String) {
     val jobs = yamlMapping(document["jobs"])
     val expected = stageJobs.keys + deliveryJobs.keys + pipelineReporters.keys
     require(jobs.keys == expected) { "$file: expected jobs $expected" }
+    for ((id, value) in jobs) require(
+        yamlMapping(value)["runs-on"].toString().let { it.startsWith("\${{") && "inputs." in it }
+    ) {
+        "$file job $id: take runs-on from a caller input; callers may keep every job on their own runners"
+    }
+    require(yamlMapping(jobs["signoff"])["runs-on"] == LIGHT_RUNNER) {
+        "$file job signoff: run the signoff check on the caller's light-runner: runs-on: $LIGHT_RUNNER"
+    }
     // Secrets reach only Package and Deploy internal, each only the ones it uses.
     for ((id, value) in jobs) {
         val references = secretReferences(yamlMapping(value).toString())
@@ -163,7 +174,7 @@ internal fun validatePipelineWorkflow(document: Map<*, *>, file: String) {
     )
     val commit = yamlMapping(jobs["commit"])
     require(commit["needs"] == "signoff" && commit["runs-on"] == SIGNOFF_RUNNER) {
-        "$file job commit: a signed-off commit passes on ubuntu-latest; any other runs the commit stage. Use needs: signoff and runs-on: $SIGNOFF_RUNNER"
+        "$file job commit: a signed-off commit passes on the light-runner; any other runs the commit stage. Use needs: signoff and runs-on: $SIGNOFF_RUNNER"
     }
     val acceptance = yamlMapping(jobs["acceptance"])
     require(acceptance["needs"] == "commit") {
@@ -198,8 +209,8 @@ private fun validatePipelineReporter(
     ) {
         "$location: report $operation after every outcome: needs: $operation, if: always() && needs.$operation.result != 'skipped'"
     }
-    require(job["runs-on"] == "ubuntu-latest" && job["environment"] == null) {
-        "$location: report on ubuntu-latest without the ios-delivery environment"
+    require(job["runs-on"] == LIGHT_RUNNER && job["environment"] == null) {
+        "$location: report on the caller's light-runner without the ios-delivery environment: runs-on: $LIGHT_RUNNER"
     }
     require(
         job["permissions"] ==

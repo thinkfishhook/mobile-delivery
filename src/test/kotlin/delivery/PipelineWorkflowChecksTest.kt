@@ -58,14 +58,57 @@ class PipelineWorkflowChecksTest {
     }
 
     @Test
-    fun `a signed-off commit passes on Linux and any other commit runs the commit stage`() {
+    fun `a signed-off commit passes on the light runner and any other commit runs the commit stage`() {
         rejects("signoff") {
             it.replace(
-                "runs-on: \${{ needs.signoff.outputs.signed-off == 'true' && 'ubuntu-latest' || fromJSON(inputs.runner) }}",
+                "runs-on: \${{ needs.signoff.outputs.signed-off == 'true' && fromJSON(inputs.light-runner) || fromJSON(inputs.runner) }}",
                 "runs-on: \${{ fromJSON(inputs.runner) }}",
             )
         }
         rejects("signoff") { it.replace("    needs: signoff\n", "") }
+    }
+
+    @Test
+    fun `every job runs on a runner the caller chooses`() {
+        val jobs = yamlMapping(workflowDocument(original)["jobs"])
+        for (id in listOf("signoff", "report-package", "report-deploy")) assertEquals(
+            "\${{ fromJSON(inputs.light-runner) }}",
+            yamlMapping(jobs[id])["runs-on"],
+        )
+        val document = workflowDocument(original)
+        val call = yamlMapping(yamlMapping(document["on"] ?: document[true])["workflow_call"])
+        val inputs = yamlMapping(call["inputs"])
+        assertEquals("\"ubuntu-latest\"", yamlMapping(inputs["light-runner"])["default"])
+        rejects("caller input") {
+            it.replaceFirst(
+                "runs-on: \${{ fromJSON(inputs.light-runner) }}",
+                "runs-on: ubuntu-latest",
+            )
+        }
+        rejects("light-runner") {
+            it.replaceFirst(
+                "runs-on: \${{ fromJSON(inputs.light-runner) }}",
+                "runs-on: \${{ fromJSON(inputs.runner) }}",
+            )
+        }
+        rejects("light-runner") {
+            it.replace(
+                "needs.signoff.outputs.signed-off == 'true' && fromJSON(inputs.light-runner)",
+                "needs.signoff.outputs.signed-off == 'true' && 'ubuntu-latest'",
+            )
+        }
+        rejects("runs-on") {
+            it.replace(
+                "    needs: deploy\n    if: always() && needs.deploy.result != 'skipped'\n    runs-on: \${{ fromJSON(inputs.light-runner) }}\n",
+                "    needs: deploy\n    if: always() && needs.deploy.result != 'skipped'\n    runs-on: ubuntu-latest\n",
+            )
+        }
+        rejects("runs-on") {
+            it.replace(
+                "runs-on: \${{ fromJSON(inputs.acceptance-runner != '' && inputs.acceptance-runner || inputs.runner) }}",
+                "runs-on: macos-26",
+            )
+        }
     }
 
     @Test
