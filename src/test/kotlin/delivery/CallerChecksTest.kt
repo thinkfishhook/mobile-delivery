@@ -142,6 +142,14 @@ class CallerChecksTest {
                     original.replace("  push:\n    branches: [main]\n", "  push:\n") to "branches",
                     original.replace("      branch: main\n", "      branch: release\n") to "branch",
                     original.replace("runner: '\"macos-26\"'", "runner: macos-26") to "JSON",
+                    original.replace(
+                        "runner: '\"macos-26\"'",
+                        "runner: '\"macos-26\"'\n      light-runner: ubuntu-latest",
+                    ) to "light-runner",
+                    original.replace(
+                        "runner: '\"macos-26\"'",
+                        "runner: '\"macos-26\"'\n      package-runner: '{\"group\": 1}'",
+                    ) to "package-runner",
                 )) {
                 assertNotEquals(original, change)
                 workflow.writeText(change)

@@ -74,8 +74,8 @@ on it, and posts a successful `signoff` status on that SHA. The context matches
 creates new commits, which have no signoff until you run it again.
 
 In Actions the Commit stage follows one rule: a commit with a successful `signoff` status
-passes on `ubuntu-latest` in seconds; any other commit, such as a Dependabot update, a push
-that skipped hooks or a GitHub rebase, runs the Commit stage on the configured runner.
+passes on the `light-runner` in seconds; any other commit, such as a Dependabot update, a
+push that skipped hooks or a GitHub rebase, runs the Commit stage on the configured runner.
 
 Sign off before the event that runs the Pipeline. Pushing a topic branch with no open pull
 request does not run it. Two models coexist, chosen per change:
@@ -103,6 +103,7 @@ jobs:
     with:
       branch: main
       runner: '"macos-26"'
+      light-runner: '"ubuntu-latest"'
       delivery-enabled: ${{ vars.IOS_DELIVERY_ENABLED }}
       credential-scope: environment
     secrets:
@@ -111,7 +112,10 @@ jobs:
 ```
 
 `runner`, and the optional `acceptance-runner` and `package-runner`, are JSON `runs-on`
-values. The jobs render as `Pipeline / Signoff`, `Pipeline / Commit stage`,
+values: a label, a list of labels, or a `{"group": …, "labels": […]}` object. The optional
+`light-runner`, default `"ubuntu-latest"`, runs the jobs that run no app checks: Signoff, a
+signed-off Commit stage and the two reporters. Set it to self-hosted labels to keep every job
+off GitHub-hosted runners; it then queues behind the app's checks on a busy runner. The jobs render as `Pipeline / Signoff`, `Pipeline / Commit stage`,
 `Pipeline / Acceptance stage`, `Pipeline / Package` and `Pipeline / Deploy internal`.
 Require `Pipeline / Commit stage` for merges. The shared jobs check out this repository at
 the called commit with `job.workflow_sha`, which needs runner v2.334.0 or newer.

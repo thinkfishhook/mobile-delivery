@@ -211,14 +211,11 @@ internal fun validatePipelineCaller(
     require(!branch.isNullOrBlank() && ("push" !in triggers || branch in branches)) {
         "$caller: with: branch must name the integration branch the push trigger filters"
     }
-    val runner = runCatching { Json.parseToJsonElement(inputs["runner"].toString()) }.getOrNull()
-    require(
-        runner is JsonPrimitive && runner.isString ||
-            runner is JsonArray &&
-                runner.isNotEmpty() &&
-                runner.all { it is JsonPrimitive && it.isString }
-    ) {
-        "$caller: with: runner must be a JSON runs-on value such as '\"macos-26\"' or '[\"self-hosted\", \"macOS\"]'"
+    for (input in listOf("runner", "light-runner", "acceptance-runner", "package-runner")) {
+        if (input != "runner" && input !in inputs) continue
+        require(isRunsOn(inputs[input].toString())) {
+            "$caller: with: $input must be a JSON runs-on value such as '\"macos-26\"', '[\"self-hosted\", \"macOS\"]' or '{\"group\": \"default\", \"labels\": [\"self-hosted\"]}'"
+        }
     }
     val switch = inputs["delivery-enabled"]
     require(switch == "\${{ vars.IOS_DELIVERY_ENABLED }}" || switch == "false") {
@@ -264,6 +261,23 @@ internal fun validatePipelineCaller(
         ) {
             "$caller: repository-scoped credentials require push: { branches: [$branch] }"
         }
+    }
+}
+
+// A runs-on value as JSON: a label, a list of labels, or a runner group with optional labels.
+private fun isRunsOn(value: String): Boolean {
+    fun labels(element: JsonElement?) =
+        element is JsonPrimitive && element.isString ||
+            element is JsonArray &&
+                element.isNotEmpty() &&
+                element.all { it is JsonPrimitive && it.isString }
+    return when (val runner = runCatching { Json.parseToJsonElement(value) }.getOrNull()) {
+        is JsonObject ->
+            runner.isNotEmpty() &&
+                runner.keys.all { it in setOf("group", "labels") } &&
+                runner["group"].let { it == null || it is JsonPrimitive && it.isString } &&
+                runner["labels"].let { it == null || labels(it) }
+        else -> labels(runner)
     }
 }
 

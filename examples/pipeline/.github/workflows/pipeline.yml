@@ -20,6 +20,9 @@ jobs:
     with:
       branch: main
       runner: '"macos-26"' # CHANGE ME: JSON runs-on value, such as '["self-hosted", "macOS"]'
+      # Signoff, a signed-off Commit stage and the reporters run no app checks. Optional; set it
+      # to the same self-hosted labels to keep every job off GitHub-hosted runners.
+      light-runner: '"ubuntu-latest"'
       delivery-enabled: ${{ vars.IOS_DELIVERY_ENABLED }}
       # ios-delivery environment secrets. For a private repository on GitHub Free, use
       # credential-scope: repository with repository secrets; see docs/private-repository-secrets.md.

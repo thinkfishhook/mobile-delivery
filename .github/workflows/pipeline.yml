@@ -14,6 +14,10 @@ on:
         description: JSON runs-on value for jobs that run the app's checks, such as '"macos-26"' or '["self-hosted", "macOS"]'.
         type: string
         required: true
+      light-runner:
+        description: JSON runs-on value for the jobs that run no app checks, the signoff check, a signed-off Commit stage and the reporters, such as '["self-hosted", "macOS"]'.
+        type: string
+        default: '"ubuntu-latest"'
       acceptance-runner:
         description: JSON runs-on value for the Acceptance stage. Defaults to runner.
         type: string
@@ -78,7 +82,7 @@ permissions: {}
 jobs:
   signoff:
     name: Signoff
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.light-runner) }}
     timeout-minutes: 10
     permissions: { contents: read, statuses: read }
     outputs:
@@ -98,7 +102,7 @@ jobs:
     name: Commit stage
     needs: signoff
     # A signed-off commit passed the commit stage locally and passes here in seconds.
-    runs-on: ${{ needs.signoff.outputs.signed-off == 'true' && 'ubuntu-latest' || fromJSON(inputs.runner) }}
+    runs-on: ${{ needs.signoff.outputs.signed-off == 'true' && fromJSON(inputs.light-runner) || fromJSON(inputs.runner) }}
     timeout-minutes: ${{ inputs.commit-timeout-minutes }}
     permissions: { contents: read, statuses: read }
     outputs:
@@ -239,7 +243,7 @@ jobs:
     # Incident issues for Package failures, independent of the engine, as CI's reporter does.
     needs: package
     if: always() && needs.package.result != 'skipped'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.light-runner) }}
     timeout-minutes: 10
     permissions: { contents: read, actions: read, checks: read, issues: write }
     concurrency: { group: mobile-delivery-reporting, queue: max, cancel-in-progress: false }
@@ -261,7 +265,7 @@ jobs:
     name: Report Deploy internal
     needs: deploy
     if: always() && needs.deploy.result != 'skipped'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.light-runner) }}
     timeout-minutes: 10
     permissions: { contents: read, actions: read, checks: read, issues: write }
     concurrency: { group: mobile-delivery-reporting, queue: max, cancel-in-progress: false }
