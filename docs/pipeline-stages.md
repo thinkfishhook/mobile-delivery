@@ -84,9 +84,27 @@ request does not run it. Two models coexist, chosen per change:
   fast-forward the integration branch to that commit.
 - **Model B, pull request.** Push the topic branch, run `signoff`, then open the pull
   request. For a later update to an open pull request, the Commit stage may start before
-  your signoff; let it run, or re-run the workflow after signing off.
+  your signoff; let it run, or re-run the workflow after signing off. **Update branch**
+  with rebase also makes a new head with no signoff: its Commit stage runs in full, and
+  the run for the replaced head is cancelled.
 
 Commits from forks never run on app runners. A maintainer can review one and sign it off.
+
+### Protect the integration branch
+
+Both models work under two rulesets on `main` and these repository settings: rebase
+merging only, auto-merge allowed, and head branches deleted after merge.
+
+- **History.** Block deletion and force pushes, and require linear history. No bypass.
+- **Commit stage.** Require the `Pipeline / Commit stage` check from GitHub Actions. Let
+  the repository admin role bypass it always, so a Model A fast-forward lands without it.
+  The push then runs the stage, which a signed-off commit passes in seconds.
+
+Do not require the `signoff` status. A required check applies to pull request merges as
+well as pushes, and auto-merge never uses a bypass, so a rebased or Dependabot pull request
+would wait for a signoff nobody runs. Without that rule an admin can push an unsigned
+commit. Its Commit stage then runs in Actions on `runner`, and a failure stops Package for
+that commit, but `main` stays red until a fix lands.
 
 ## Call the shared Pipeline
 
@@ -132,7 +150,8 @@ and the stage jobs take no secrets. `callerChecks` refuses such a Pipeline calle
 
 The Acceptance stage runs only for pushes to `branch`, after the Commit stage passes. Its
 concurrency is newest wins: one run and one pending run per branch, and a newer push
-replaces the pending one.
+replaces the pending one. The replaced run shows its Acceptance stage as cancelled and
+skips Package and Deploy internal.
 
 ## Credentials
 
@@ -210,6 +229,36 @@ The preparation ledger is shared. Pipeline packages are recorded under the calle
 such as `.github/workflows/pipeline.yml`, next to earlier `ci.yml` records, and take the
 next free build number; with `build_numbering: commit_count` that is `<count>.<attempt>`.
 Maintenance repairs receipts and reports queued Pipeline runs the same way.
+
+## Validated on a real app
+
+On 2026-12-09 Drippy ran the Pipeline on three self-hosted Apple silicon Macs with runner
+2.338.2, every job included, with `light-runner` set to the same labels:
+
+- Each job ran on a self-hosted runner, rendered under the names above and checked out
+  this repository at the called commit. The run's `path` was the caller's
+  `.github/workflows/pipeline.yml`. No job met a 403 with the caller permissions above.
+- A signed-off commit passed its Commit stage on the signoff check in seconds, both as a
+  Model A fast-forward and as a Model B pull request that auto-merged with rebase. An
+  unsigned push, a pull request updated by rebase and the rebased commits a Model B merge
+  lands on `main` ran the full Commit stage.
+- Pushes that arrived while one Acceptance stage ran replaced each other's pending run.
+  A Candidate whose commit was no longer the tip when its Package ran was reported as
+  `Skipped: superseded`, and only the newer commit went on to Package.
+- With the repository copies deleted, Package read every credential from `ios-delivery`.
+  GitHub refused a job naming the environment from another branch before it reached a
+  runner. Package named an entry that was not base64 as an owner action before it read
+  anything, and the reporter filed the incident for `Pipeline / Package`.
+- Package and maintenance queued behind each other on `ios-delivery`, in both orders.
+  **Re-run failed jobs** reran only Package and its reporter; GitHub listed the carried-over
+  stage jobs under the new attempt, and the candidate proof accepts that record.
+- The test gate stopped a Commit stage whose emulator suites were skipped, and the headline
+  said how many tests were skipped.
+
+Not yet seen on a real run: a signed package, its upload by Deploy internal and the
+reporter for Deploy internal. A UI test that hangs in teardown holds the Acceptance runner
+until `acceptance-timeout-minutes`, 180 by default; the job then ends cancelled without
+naming the test, so set the timeout near the suite's real duration.
 
 ## Not yet in the Pipeline
 
