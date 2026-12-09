@@ -39,6 +39,9 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Composites restore and save the engine's Gradle cache only on GitHub-hosted runners.
+  Self-hosted runners keep `~/.gradle` between jobs, and moving it through the Actions
+  cache took minutes on every new pin.
 - Pipeline callers grant `contents: write, actions: read, checks: read, issues: write,
   statuses: read`, pass `delivery-enabled`, and name the job
   `Pipeline`. The reporter accepts role `package` and finds a reusable workflow's job by

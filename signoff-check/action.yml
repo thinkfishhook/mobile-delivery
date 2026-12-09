@@ -26,7 +26,8 @@ runs:
         key: ${{ steps.engine-key.outputs.key }}
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: engine-gradle
-      if: steps.engine-cache.outputs.cache-hit != 'true'
+      # Self-hosted runners keep ~/.gradle between jobs; moving it through the cache costs minutes.
+      if: steps.engine-cache.outputs.cache-hit != 'true' && runner.environment == 'github-hosted'
       with:
         path: |
           ~/.gradle/wrapper
