@@ -22,6 +22,7 @@ application { mainClass.set("delivery.MainKt") }
 tasks.test {
     inputs.files(
         ".github/workflows",
+        "docs",
         "examples",
         "internal",
         "verify",
