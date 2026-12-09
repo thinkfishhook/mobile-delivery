@@ -92,6 +92,12 @@ internal class CompositeChecks {
                                     )
                             })
             }
+            require(
+                installed[2]["if"] ==
+                    "steps.engine-cache.outputs.cache-hit != 'true' && runner.environment == 'github-hosted'"
+            ) {
+                "$file: restore the engine's Gradle cache only on github-hosted runners, after an engine cache miss; self-hosted runners keep ~/.gradle"
+            }
             require(engine == null || engine == comparable) {
                 "$file: engine cache and installation steps must match every composite"
             }

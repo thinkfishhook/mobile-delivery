@@ -26,6 +26,42 @@ class WorkflowChecksTest {
         }
     }
 
+    // A self-hosted runner keeps ~/.gradle between jobs; restoring and saving it through the
+    // Actions cache moved about 4 GB and took about 8 minutes on the Drippy trial's Macs.
+    @Test
+    fun `only GitHub-hosted runners restore and save the engine's Gradle cache`() = temp { root ->
+        copyComposites(root)
+        val repository = Path.of(System.getProperty("delivery.root"))
+        for (action in
+            composites +
+                listOf(
+                    "signoff-check",
+                    "commit-stage",
+                    "acceptance-stage",
+                    "package",
+                    "deploy-internal",
+                )) {
+            val steps =
+                workflowSteps(
+                    yamlMapping(
+                        workflowDocument(repository.resolve("$action/action.yml").readText())[
+                            "runs"]
+                    )
+                )
+            assertEquals(
+                "steps.engine-cache.outputs.cache-hit != 'true' && runner.environment == 'github-hosted'",
+                steps.single { it["id"] == "engine-gradle" }["if"],
+                action,
+            )
+        }
+        val verify = root.resolve("verify/action.yml")
+        verify.writeText(verify.readText().replace(" && runner.environment == 'github-hosted'", ""))
+        assertContains(
+            assertFails { CompositeChecks().validate(root, listOf("verify")) }.message.orEmpty(),
+            "github-hosted",
+        )
+    }
+
     private fun rejectPhaseChanges(change: (List<Map<*, *>>, Map<*, *>) -> List<Map<*, *>>) =
         temp { root ->
             copyComposites(root)
