@@ -141,9 +141,10 @@ no other choice: Package and Deploy internal always declare
 `environment: { name: ios-delivery, deployment: false }`, and `callerChecks` refuses a
 caller input such as `credential-scope`.
 
-- Restrict `ios-delivery` to the integration branch with a custom deployment branch policy,
-  such as `main` only. GitHub then refuses any job that names the environment from another
-  branch, before it starts.
+- Restrict `ios-delivery` to the integration branch, `main`, with a custom deployment branch
+  policy. This is the standard. GitHub then refuses any job that names the environment from
+  another branch before it starts, and the engine refuses a Package or Deploy internal run
+  that is not a push to the integration branch.
 - Add each named secret to the environment: `ASC_KEY_ID`, `ASC_ISSUER_ID`,
   `ASC_PRIVATE_KEY`, `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD`,
   `IOS_PROFILE_BASE64` and `IOS_RECEIPT_TOKEN`, plus the secrets the caller composes into
@@ -152,6 +153,18 @@ caller input such as `credential-scope`.
   workflow. An environment secret takes precedence over a repository secret of the same
   name, so a repository copy is used only when the environment lacks that name. Delete the
   repository copies once the environment holds them.
+
+GitHub creates a missing environment silently and passes an unset secret as an empty string.
+So before it reads the ledger or reserves a number, each job checks that it runs for a push
+to the integration branch and that every credential it binds is non-empty, including each
+declared build file input and extension profile. A gap fails the job with one line that
+names the job, the environment and each missing secret, never a value:
+
+```text
+✗ Package: `ios-delivery` environment is missing `ASC_KEY_ID` and `IOS_EMBEDDED_PROFILES` entry `com.example.app.Widget`.
+```
+
+Add the named secrets, then rerun the failed job. The stages do not run again.
 
 ## Package and Deploy internal
 
