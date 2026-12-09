@@ -24,10 +24,8 @@ jobs:
       # to the same self-hosted labels to keep every job off GitHub-hosted runners.
       light-runner: '"ubuntu-latest"'
       delivery-enabled: ${{ vars.IOS_DELIVERY_ENABLED }}
-      # ios-delivery environment secrets. For a private repository on GitHub Free, use
-      # credential-scope: repository with repository secrets; see docs/private-repository-secrets.md.
-      credential-scope: environment
-    # Named secrets only. The shared workflow binds them in Package and Deploy internal alone.
+    # Named secrets only. Keep them in the ios-delivery environment, limited to main; the shared
+    # workflow binds them in Package and Deploy internal alone. See docs/pipeline-stages.md#credentials.
     secrets:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}

@@ -229,10 +229,34 @@ class PipelineWorkflowChecksTest {
                 "permissions: { contents: write, actions: write, issues: write }",
             )
         }
-        rejects("credential-scope") {
+        rejects("ios-delivery environment") {
             it.replaceFirst(
-                "      name: \${{ inputs.credential-scope == 'environment' && 'ios-delivery' || '' }}\n",
-                "      name: ios-delivery\n",
+                "    environment: { name: ios-delivery, deployment: false }\n",
+                "    environment: { name: '\${{ inputs.environment }}', deployment: false }\n",
+            )
+        }
+        rejects("ios-delivery environment") {
+            it.replaceFirst(
+                "    environment: { name: ios-delivery, deployment: false }\n",
+                "",
+            )
+        }
+    }
+
+    @Test
+    fun `credentials always come from the ios-delivery environment`() {
+        val document = workflowDocument(original)
+        val call = yamlMapping(yamlMapping(document["on"] ?: document[true])["workflow_call"])
+        assertFalse("credential-scope" in yamlMapping(call["inputs"]))
+        val jobs = yamlMapping(document["jobs"])
+        for (id in listOf("package", "deploy")) assertEquals(
+            mapOf("name" to "ios-delivery", "deployment" to false),
+            yamlMapping(jobs[id])["environment"],
+        )
+        rejects("expected inputs") {
+            it.replace(
+                "    inputs:\n      branch:\n",
+                "    inputs:\n      credential-scope:\n        type: string\n        default: environment\n      branch:\n",
             )
         }
     }

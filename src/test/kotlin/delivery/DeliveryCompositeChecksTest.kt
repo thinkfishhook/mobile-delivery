@@ -120,8 +120,8 @@ class DeliveryCompositeChecksTest {
             steps.removeIf { it["name"] == "Retain package evidence" }
         }
         rejects("package", "summary") { _, steps -> steps.removeLast() }
-        rejects("deploy-internal", "credential scope") { _, steps ->
-            steps[3]["env"] = yamlMapping(steps[3]["env"]) - "DELIVERY_CREDENTIAL_SCOPE"
+        rejects("deploy-internal", "switch") { _, steps ->
+            steps[3]["env"] = yamlMapping(steps[3]["env"]) - "IOS_DELIVERY_ENABLED"
         }
     }
 }
