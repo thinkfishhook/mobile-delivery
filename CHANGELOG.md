@@ -46,6 +46,11 @@ format. Releases use [Semantic Versioning](https://semver.org/).
   missing shared scheme, in place of `build output was suppressed`. Its output goes to a
   private temporary file that is deleted, and a line that quotes a file value is withheld.
   Drippy's archive failed at once on a scheme it never shared, and the job named no cause.
+- An archive that a provisioning profile refuses for a missing capability or entitlement is
+  an owner action naming the profile, the target and the secret to set again. Drippy's
+  first archive after adding Sign in with Apple failed with a headline that asked for a
+  rerun and showed only `Xcode reported:`. Other archive failures now put the first Xcode
+  error in the headline, with paths relative to the source.
 - An owner action in Package or Deploy internal gives its incident a `needs-owner` label and
   a next step that names the fix, such as the secrets to set. Drippy's missing-secret
   incident said to rerun Package, which fails the same way until the secret exists.
