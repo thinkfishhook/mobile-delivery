@@ -73,3 +73,7 @@ runs:
       env:
         DELIVERY_PHASE_OUTCOME: ${{ job.status }}
       run: mobile-delivery stage summary acceptance
+    - name: Free this job's build output on a self-hosted runner
+      if: always() && runner.environment == 'self-hosted' && steps.engine-install.outcome == 'success'
+      shell: bash
+      run: mobile-delivery runnerCleanup

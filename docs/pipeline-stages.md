@@ -138,6 +138,12 @@ render as `Pipeline / Signoff`, `Pipeline / Commit stage`,
 Require `Pipeline / Commit stage` for merges. The shared jobs check out this repository at
 the called commit with `job.workflow_sha`, which needs runner v2.334.0 or newer.
 
+On a self-hosted runner, Acceptance and Package end by removing the workspace's `build`
+directory and the Xcode DerivedData folders whose workspace is that checkout, after their
+evidence is retained. Other workspaces and Xcode's shared caches stay. The step prints the
+free space left and warns under 20 GB, so a filling runner host shows in the run before a
+build fails with `No space left on device`. The next Acceptance builds from scratch.
+
 The caller job grants the union of the jobs' permissions; each job lowers them to its own
 minimum. The stage jobs read only contents and statuses and never receive a secret or the
 `ios-delivery` environment. Package and Deploy internal are the only jobs that bind the
