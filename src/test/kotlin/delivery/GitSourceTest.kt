@@ -38,6 +38,33 @@ class GitSourceTest {
     }
 
     @Test
+    fun `a shallow checkout cannot count commits for a build number`() = temp { root ->
+        val commands = ProcessCommands()
+        val origin = root.resolve("origin").createDirectories()
+        fun git(directory: Path, vararg args: String) =
+            commands.run(listOf("git", *args), cwd = directory, env = buildEnvironment()).trim()
+        git(origin, "init", "-b", "trunk")
+        git(origin, "config", "user.email", "test@example.invalid")
+        git(origin, "config", "user.name", "Test")
+        git(origin, "commit", "--allow-empty", "-m", "base")
+        git(origin, "commit", "--allow-empty", "-m", "next")
+        val full = root.resolve("full")
+        val shallow = root.resolve("shallow")
+        git(root, "clone", "--no-local", origin.toString(), full.toString())
+        git(root, "clone", "--no-local", "--depth", "1", origin.toString(), shallow.toString())
+
+        GitSource(full, config, commands, "trunk").requireFullHistory()
+        val error =
+            assertFailsWith<IllegalArgumentException> {
+                GitSource(shallow, config, commands, "trunk").requireFullHistory()
+            }
+        assertEquals(
+            "This checkout is shallow, so its commit count is not the build number. Check out with `fetch-depth: 0`.",
+            error.message,
+        )
+    }
+
+    @Test
     fun `refresh routes only the GitHub credential to its transient helper`() = temp { root ->
         val commands = RecordingCommands()
         commands.response("")

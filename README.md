@@ -92,7 +92,9 @@ With public release enabled, preflight and promotion skip internal-only builds.
 An earlier eligible build can still be selected. To prepare a new public candidate,
 omit the setting or set it to `false` before building.
 
-Apps that use commit-count build numbers can set `"build_numbering": "commit_count"` in
+The shared Pipeline always numbers builds `<commit count>.<attempt>`; see
+[Build numbers](docs/pipeline-stages.md#build-numbers). For the split `ci.yml` flow, apps
+that use commit-count build numbers can set `"build_numbering": "commit_count"` in
 `.github/delivery.json`. CI reserves `<source commit count>.<attempt>` for the verified
 commit. The same ledger allocates manual builds from the three-component sequence and
 retains earlier package identities for reruns. Update all shared action pins to v1.2.0

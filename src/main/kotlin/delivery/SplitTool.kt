@@ -153,6 +153,7 @@ class SplitTool(
         require(source.git("rev-parse", "${request.sha}^{commit}") == request.sha) {
             "Selected source must resolve to its exact commit"
         }
+        source.requireFullHistory()
         return prepared(service(source).prepare(request, root, verified), request)
     }
 

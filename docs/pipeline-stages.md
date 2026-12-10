@@ -196,6 +196,18 @@ asks the Actions API for this run's jobs and requires both stages to have conclu
 configuration digest Package builds from. `needs:` alone is not trusted. Package then
 reserves, signs and seals the package exactly as `ci.yml` does and retains it for 14 days.
 
+### Build numbers
+
+Package numbers every build `<commit count>.<attempt>`: the Candidate's
+`git rev-list --count` and its submission attempt for that commit, starting at 1. Commit
+`e1fca49` of an app with 536 commits becomes build `536.1`. A new Pipeline run of the same
+commit takes `536.2`; **Re-run failed jobs** reuses the sealed `536.1`. No app option
+changes this. Package stops with an owner action, before it reads or reserves anything,
+when `.github/delivery.json` sets `build_numbering` to anything other than `commit_count`,
+and fails when the checkout is shallow or when an existing build of the marketing version
+already sorts above `<count>.1`, naming that build. Earlier three-component builds such as
+`198.1.4` sort below `536.1`, so an app moving to the Pipeline needs no new version.
+
 `Deploy internal` needs Package. It uploads only the package this run sealed, found in the
 ledger by this run's identity, re-checks that the commit is still the branch tip right
 before upload, writes the `deploy/testflight/<version>/<build>` receipt and closes a
@@ -226,8 +238,9 @@ independent reporter files the incident issue for each job, as CI's reporter doe
    internal in one run.
 
 The preparation ledger is shared. Pipeline packages are recorded under the caller workflow,
-such as `.github/workflows/pipeline.yml`, next to earlier `ci.yml` records, and take the
-next free build number; with `build_numbering: commit_count` that is `<count>.<attempt>`.
+such as `.github/workflows/pipeline.yml`, next to earlier `ci.yml` records, and are always
+numbered `<count>.<attempt>` ([Build numbers](#build-numbers)). Remove `build_numbering`
+from `.github/delivery.json` unless it says `commit_count`.
 Maintenance repairs receipts and reports queued Pipeline runs the same way.
 
 ## Validated on a real app

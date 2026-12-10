@@ -101,6 +101,27 @@ class PreparationTest {
     }
 
     @Test
+    fun `a commit count sorts above earlier sequence builds of the same version`() {
+        // Drippy's 26.12.01 before the Pipeline numbered by commit count: 536 > 198.
+        val earlier = setOf("112.1", "198.1", "198.1.1", "198.1.4")
+        val next = nextCommitCountBuildNumber(536, earlier)
+        assertEquals(BuildNumber("536.1"), next)
+        assertTrue(earlier.all { appleBuildOrder(it) < appleBuildOrder(next.value) })
+    }
+
+    @Test
+    fun `a commit count below an existing build names that build`() {
+        val error =
+            assertFailsWith<IllegalArgumentException> {
+                nextCommitCountBuildNumber(150, setOf("112.1", "198.1.4"))
+            }
+        assertEquals(
+            "Commit count 150 is below existing build 198.1.4 of this version, so 150.<attempt> would not sort above it. Deliver a commit whose count is above 198, or start a new marketing version.",
+            error.message,
+        )
+    }
+
+    @Test
     fun `concurrent reservations and concurrent reruns have one durable result each`() {
         val store = MemoryReservations()
         val pool = Executors.newFixedThreadPool(6)

@@ -215,6 +215,37 @@ class PipelineDeliveryCommandTest {
     }
 
     @Test
+    fun `a numbering option other than commit count stops package before anything is read`() =
+        temp { root ->
+            val base = json.parseToJsonElement(resource("delivery.json")).jsonObject
+            fun numbered(value: String) =
+                root
+                    .resolve(".github")
+                    .createDirectories()
+                    .resolve("delivery.json")
+                    .writeText(
+                        JsonObject(base + ("build_numbering" to JsonPrimitive(value))).toString()
+                    )
+            numbered("reservation_sequence")
+            val remote = Remote(tip = sha, jobs = passed)
+            val result = run(root, remote, "package", "prepare")
+            assertIs<OwnerAction>(result.error)
+            assertEquals(
+                "::error title=Package::Owner action: `.github/delivery.json` sets `build_numbering` to `reservation_sequence`, but the Pipeline numbers every build `<commit count>.<attempt>`. Remove `build_numbering`.",
+                result.errors.first(),
+            )
+            assertTrue(remote.reads.isEmpty(), "nothing read: ${remote.reads}")
+            assertTrue(remote.commands.calls.isEmpty())
+
+            // Saying what the Pipeline does anyway is no contradiction.
+            numbered("commit_count")
+            val agreeing = Remote(tip = sha, jobs = passed)
+            val accepted = run(root, agreeing, "package", "prepare")
+            assertFalse("build_numbering" in accepted.output, accepted.output)
+            assertTrue(agreeing.reads.isNotEmpty())
+        }
+
+    @Test
     fun `missing declared build files and extension profiles are named by entry`() = temp { root ->
         val base = json.parseToJsonElement(resource("delivery.json")).jsonObject
         val declared = buildJsonObject {

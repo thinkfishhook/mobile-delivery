@@ -136,7 +136,8 @@ internal fun nextCommitCountBuildNumber(count: Int, occupied: Set<String>): Buil
     if (highest < appleBuildOrder(first.value)) return first
 
     require(highest / 10000 == count.toLong()) {
-        "Source commit count $count is below the existing build-number floor"
+        val name = occupied.maxBy(::appleBuildOrder)
+        "Commit count $count is below existing build $name of this version, so $count.<attempt> would not sort above it. Deliver a commit whose count is above ${highest / 10000}, or start a new marketing version."
     }
     val attempt = (highest % 10000 / 100).toInt() + 1
     return Policy.buildNumber(count, attempt)
