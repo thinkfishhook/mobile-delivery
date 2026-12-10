@@ -62,7 +62,7 @@ class RunnerCleanupTest {
         assertTrue(cache.exists())
         assertContains(
             output,
-            "Removed `build` and 1 of 3 Xcode DerivedData folders in ${home.resolve("Library/Developer/Xcode/DerivedData")}, the ones this workspace built;",
+            "Removed `build` and 1 of 3 Xcode DerivedData folders in ${home.resolve("Library/Developer/Xcode/DerivedData")}, the ones this workspace or a finished source snapshot built;",
         )
         assertContains(output, "GB free on the runner volume")
     }
@@ -111,6 +111,35 @@ class RunnerCleanupTest {
             assertNull(error, output)
             assertFalse(mine.exists())
             assertContains(output, "1 of 1 Xcode DerivedData folders in $custom")
+        }
+
+    // The stages build in a fresh `delivery-source-*` snapshot, so each run left a new
+    // DerivedData folder behind: Drippy's runner lost about 3 GB per Acceptance.
+    @Test
+    fun `cleanup removes DerivedData of finished source snapshots but not of running ones`() =
+        temp { dir ->
+            val home = dir.resolve("home").createDirectories()
+            val root = dir.resolve("work").createDirectories()
+            val running = dir.resolve("tmp/delivery-source-222/source").createDirectories()
+            val finished =
+                derived(home, "App-old", "$dir/tmp/delivery-source-111/source/App.xcodeproj")
+            val active = derived(home, "App-new", "$running/App.xcodeproj")
+            val other = derived(home, "Other-ccc", "$dir/tmp/elsewhere-111/source/App.xcodeproj")
+            val (output, error) =
+                captured {
+                    runTask(
+                        arrayOf("runnerCleanup"),
+                        root,
+                        mapOf("HOME" to home.toString(), "RUNNER_ENVIRONMENT" to "self-hosted"),
+                        RecordingCommands(),
+                    )
+                }
+            assertNull(error, output)
+            assertFalse(finished.exists())
+            assertTrue(active.exists())
+            assertTrue(other.exists())
+            assertContains(output, "Removed `build` and 1 of 3 Xcode DerivedData folders")
+            assertContains(output, "the ones this workspace or a finished source snapshot built")
         }
 
     @Test
