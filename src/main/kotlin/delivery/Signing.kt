@@ -1,6 +1,8 @@
 package delivery
 
+import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
@@ -283,11 +285,20 @@ class Signing(
             environment,
         ) {
             withProject(source, build, identity) {
-                // App build scripts may print whole or partial file contents. Keep their output
-                // out of retained evidence when the archive has file inputs.
+                // App build scripts may print whole or partial file contents. With file inputs the
+                // output goes to a private temporary file, never retained, and only Xcode's error
+                // lines that quote no file value are reported.
+                val private = config.buildFiles.isNotEmpty()
                 val log =
-                    if (config.buildFiles.isEmpty()) output.resolve("archive.log")
-                    else Path.of("/dev/null")
+                    if (!private) output.resolve("archive.log")
+                    else
+                        Files.createTempFile(
+                            "archive",
+                            ".log",
+                            PosixFilePermissions.asFileAttribute(
+                                PosixFilePermissions.fromString("rw-------")
+                            ),
+                        )
                 try {
                     commands.run(
                         command,
@@ -296,14 +307,30 @@ class Signing(
                         env = appEnvironment(env, config.buildEnvironment),
                     )
                 } catch (error: CommandError) {
-                    if (config.buildFiles.isNotEmpty())
+                    if (private) {
+                        val diagnostics =
+                            archiveDiagnostics(
+                                if (log.exists()) log.readText() else "",
+                                config.buildFiles.mapNotNull {
+                                    source.resolve(it.path).takeIf(Path::isRegularFile)?.readBytes()
+                                },
+                                json.encodeToString(DeliveryConfig.serializer(), config),
+                            )
                         throw CommandError(
-                            "Archive failed with build files enabled (exit ${error.exit}); build output was suppressed",
+                            "Archive failed with build files enabled (exit ${error.exit}); " +
+                                if (diagnostics.isEmpty())
+                                    "Xcode reported no error line, and its other output is not kept"
+                                else
+                                    "Xcode reported:\n" +
+                                        diagnostics.joinToString("\n") { "- $it" },
                             error.exit,
                         )
+                    }
                     if (sourceCompilationFailed(log.readText()))
                         throw ArtifactError("Release compilation failed; see archive.log")
                     throw error
+                } finally {
+                    if (private) log.deleteIfExists()
                 }
             }
         }

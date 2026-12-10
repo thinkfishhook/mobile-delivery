@@ -49,6 +49,50 @@ class ArchiveBuildFilesTest {
     }
 
     // GNU base64 wraps at 76 columns, and a value pasted into GitHub can end in a newline.
+    // Drippy's archive failed at once on a missing shared scheme, and with build files set the
+    // job said only that output was suppressed.
+    @Test
+    fun `a failed archive with build files shows Xcode's error lines but never a file value`() {
+        val plist =
+            """
+            <key>API_KEY</key><string>AIzaSyD-synthetic-api-key-0123456789</string>
+            <key>BUNDLE_ID</key><string>com.example.app</string>
+            """
+        val log =
+            """
+            Command line invocation: xcodebuild -project Example.xcodeproj -scheme Example archive
+            note: Using codesigning identity override
+            xcodebuild: error: The project named "Example" does not contain a scheme named "Example".
+            /src/App/Firebase.swift:12:5: error: cannot find 'Configure' in scope
+            /src/App/Firebase.swift:12:5: error: cannot find 'Configure' in scope
+            warning: key AIzaSyD-synthetic-api-key-0123456789 echoed by a build script
+            error: GoogleService-Info.plist has API_KEY AIzaSyD-synthetic-api-key-0123456789
+            ** ARCHIVE FAILED **
+            """
+                .trimIndent()
+        assertEquals(
+            listOf(
+                "xcodebuild: error: The project named \"Example\" does not contain a scheme named \"Example\".",
+                "/src/App/Firebase.swift:12:5: error: cannot find 'Configure' in scope",
+                "(an error line that quotes a build file was withheld)",
+            ),
+            archiveDiagnostics(log, listOf(plist.toByteArray()), public = "com.example.app"),
+        )
+        // A public identifier the configuration already names is not withheld.
+        assertEquals(
+            listOf("error: No profile for team matching 'com.example.app' found"),
+            archiveDiagnostics(
+                "error: No profile for team matching 'com.example.app' found",
+                listOf(plist.toByteArray()),
+                public = "\"bundle_id\":\"com.example.app\"",
+            ),
+        )
+        assertEquals(
+            10,
+            archiveDiagnostics((1..20).joinToString("\n") { "error: $it" }, emptyList(), "").size,
+        )
+    }
+
     @Test
     fun `wrapped base64 decodes to the same file`() = temp { root ->
         root.resolve("app").createDirectories()

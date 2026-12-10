@@ -432,6 +432,7 @@ class LocalArchiveTest {
             var versionedInfo = info
             var verifications = 0
             var copies = 0
+            val archiveLogs = mutableListOf<Path>()
             f.native.respond = { call ->
                 val args = call.args
                 val archiveIndex = args.indexOf("--archive-path")
@@ -463,7 +464,16 @@ class LocalArchiveTest {
                                 it == "DELIVERY_BUILD_FILES" || it.startsWith("IOS_")
                             }
                         )
-                        assertEquals(Path.of("/dev/null"), call.log)
+                        // A private temporary log, outside every retained directory.
+                        val log = call.log!!
+                        assertFalse(log.startsWith(f.root) || log.startsWith(source))
+                        assertEquals(
+                            "rw-------",
+                            java.nio.file.attribute.PosixFilePermissions.toString(
+                                log.getPosixFilePermissions()
+                            ),
+                        )
+                        archiveLogs.add(log)
                         // Model Xcode's Copy Bundle Resources phase.
                         archivedFile!!.parent.createDirectories()
                         staged.copyTo(archivedFile)
@@ -560,6 +570,8 @@ class LocalArchiveTest {
             }
             assertEquals(1, verifications)
             assertEquals(2, copies)
+            assertEquals(2, archiveLogs.size)
+            assertTrue(archiveLogs.none { it.exists() }, "archive logs removed")
             assertEquals("outer checkout only", outer.readText())
         }
 
