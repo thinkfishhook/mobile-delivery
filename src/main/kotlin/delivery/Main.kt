@@ -64,6 +64,10 @@ internal fun runTask(
             )
             return
         }
+        "runnerCleanup" -> {
+            runnerCleanup(root, env)
+            return
+        }
         "installAsc" -> {
             installAsc(Toolchain.bundled, commands, env)
             return

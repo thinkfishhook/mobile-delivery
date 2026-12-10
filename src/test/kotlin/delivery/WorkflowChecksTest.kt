@@ -26,6 +26,57 @@ class WorkflowChecksTest {
         }
     }
 
+    // A self-hosted runner keeps its disk between jobs; Drippy's runner host filled up.
+    @Test
+    fun `acceptance and package free their build output last on self-hosted runners`() =
+        temp { root ->
+            val repository = Path.of(System.getProperty("delivery.root"))
+            val actions =
+                listOf(
+                    "verify",
+                    "signoff-check",
+                    "commit-stage",
+                    "acceptance-stage",
+                    "package",
+                    "deploy-internal",
+                )
+            actions.forEach { action ->
+                val target = root.resolve("$action/action.yml")
+                target.parent.createDirectories()
+                repository.resolve("$action/action.yml").copyTo(target, overwrite = true)
+            }
+            val condition =
+                "always() && runner.environment == 'self-hosted' && steps.engine-install.outcome == 'success'"
+            for (action in listOf("acceptance-stage", "package")) {
+                val last =
+                    workflowSteps(
+                            yamlMapping(
+                                workflowDocument(root.resolve("$action/action.yml").readText())[
+                                    "runs"]
+                            )
+                        )
+                        .last()
+                assertEquals("mobile-delivery runnerCleanup", last["run"].toString().trim(), action)
+                assertEquals(condition, last["if"], action)
+            }
+            StageCompositeChecks().validate(root)
+            DeliveryCompositeChecks().validate(root)
+            for ((action, check) in
+                listOf<Pair<String, (Path) -> Unit>>(
+                    "acceptance-stage" to { StageCompositeChecks().validate(it) },
+                    "package" to { DeliveryCompositeChecks().validate(it) },
+                )) {
+                val file = root.resolve("$action/action.yml")
+                val original = file.readText()
+                file.writeText(original.replace(" && runner.environment == 'self-hosted'", ""))
+                assertContains(
+                    assertFails { check(root) }.message.orEmpty(),
+                    "runnerCleanup runs last, only on self-hosted runners",
+                )
+                file.writeText(original)
+            }
+        }
+
     // A self-hosted runner keeps ~/.gradle between jobs; restoring and saving it through the
     // Actions cache moved about 4 GB and took about 8 minutes on the Drippy trial's Macs.
     @Test

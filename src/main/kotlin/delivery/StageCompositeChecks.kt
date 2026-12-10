@@ -23,6 +23,7 @@ internal class StageCompositeChecks {
                     "setupAndroid",
                     "stage acceptance",
                     "stage summary acceptance",
+                    "runnerCleanup",
                 ),
         )
     private val stages = mapOf("commit-stage" to "commit", "acceptance-stage" to "acceptance")
@@ -96,6 +97,7 @@ internal class StageCompositeChecks {
             validateToken(file, steps)
             if (action == "commit-stage") validateSignoffFallback(file, steps)
             stages[action]?.let { validateReporting(file, steps, it) }
+            if (action == "acceptance-stage") requireRunnerCleanupLast(file, steps)
         }
     }
 
@@ -152,7 +154,7 @@ internal class StageCompositeChecks {
         ) {
             "$file: always retain build/pipeline/$stage evidence for 90 days"
         }
-        val summary = steps.last()
+        val summary = steps.last { phase(it) != "runnerCleanup" }
         require(
             phase(summary) == "stage summary $stage" &&
                 summary["if"] == "always() && steps.engine-install.outcome == 'success'" &&

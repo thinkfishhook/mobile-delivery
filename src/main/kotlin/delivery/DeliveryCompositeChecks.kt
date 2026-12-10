@@ -16,6 +16,7 @@ internal class DeliveryCompositeChecks {
                     "installAsc",
                     "package prepare",
                     "package summary",
+                    "runnerCleanup",
                 ),
             "deploy-internal" to listOf("installAsc", "deploy internal", "deploy summary internal"),
         )
@@ -111,6 +112,7 @@ internal class DeliveryCompositeChecks {
             require(steps.mapNotNull(::phase) == expected) {
                 "$file: delivery phases must be exactly $expected in order"
             }
+            if (action == "package") requireRunnerCleanupLast(file, steps)
             val inputs = yamlMapping(document["inputs"])
             require(
                 inputs.keys.none {
@@ -191,7 +193,7 @@ internal class DeliveryCompositeChecks {
                     "$file: deployment never builds or retains a package; it uploads this run's sealed one"
                 }
             }
-            val summary = steps.last()
+            val summary = steps.last { phase(it) != "runnerCleanup" }
             require(
                 phase(summary) == summaries.getValue(action) &&
                     summary["if"] == "always() && steps.engine-install.outcome == 'success'" &&

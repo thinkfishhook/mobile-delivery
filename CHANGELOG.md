@@ -42,6 +42,9 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- On self-hosted runners, Acceptance and Package remove their workspace's `build` directory
+  and its Xcode DerivedData when they finish, print the free space left and warn under
+  20 GB. Drippy's runner host filled up and failed a build with `No space left on device`.
 - The Pipeline's Package always numbers a build `<commit count>.<attempt>`, whatever
   `.github/delivery.json` says. Drippy had no `build_numbering`, so its first build took
   `198.1.4` from the sequence instead of `536.1`. Package stops before reading anything

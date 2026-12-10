@@ -1,0 +1,69 @@
+package delivery
+
+import java.nio.file.Path
+import kotlin.io.path.*
+
+// The composite step that runs `runnerCleanup`: last, after evidence and the summary.
+internal const val RUNNER_CLEANUP_CONDITION =
+    "always() && runner.environment == 'self-hosted' && steps.engine-install.outcome == 'success'"
+
+internal fun requireRunnerCleanupLast(file: String, steps: List<Map<*, *>>) =
+    require(
+        steps.lastOrNull()?.let {
+            it["run"].toString().trim() == "mobile-delivery runnerCleanup" &&
+                it["if"] == RUNNER_CLEANUP_CONDITION
+        } == true
+    ) {
+        "$file: runnerCleanup runs last, only on self-hosted runners: if: $RUNNER_CLEANUP_CONDITION"
+    }
+
+private const val GB = 1024.0 * 1024 * 1024
+private const val LOW_DISK_BYTES = 20L * 1024 * 1024 * 1024
+
+// A self-hosted runner keeps its disk between jobs, and a full disk fails the next build with
+// "No space left on device". After Acceptance and Package, remove this job's build output: the
+// workspace's `build` directory and the Xcode DerivedData whose workspace is this checkout. Other
+// workspaces, other runners on the host and Xcode's shared caches are left alone.
+internal fun runnerCleanup(root: Path, env: Map<String, String>) {
+    if (env["RUNNER_ENVIRONMENT"] != "self-hosted") {
+        println("Runner cleanup runs only on self-hosted runners; nothing removed.")
+        return
+    }
+    val workspace = root.toAbsolutePath().normalize()
+    workspace.resolve("build").toFile().deleteRecursively()
+    val derived = env["HOME"]?.let { Path.of(it, "Library/Developer/Xcode/DerivedData") }
+    val removed =
+        derived
+            ?.takeIf { it.isDirectory() }
+            ?.listDirectoryEntries()
+            .orEmpty()
+            .filter { folder ->
+                workspacePath(folder)?.let { Path.of(it).normalize().startsWith(workspace) } == true
+            }
+            .onEach { it.toFile().deleteRecursively() }
+    val free = workspace.toFile().usableSpace
+    val folders = if (removed.size == 1) "folder" else "folders"
+    println(
+        "Removed `build` and ${removed.size} DerivedData $folders of this workspace; " +
+            "%.1f GB free on the runner volume.".format(free / GB)
+    )
+    diskWarning(free)?.let(::println)
+}
+
+internal fun diskWarning(free: Long): String? =
+    if (free >= LOW_DISK_BYTES) null
+    else
+        "::warning title=Runner disk::Only %.1f GB free on the runner volume after cleanup. Free space on the runner host before the next build fills it."
+            .format(free / GB)
+
+private fun workspacePath(folder: Path): String? {
+    val plist = folder.resolve("info.plist")
+    if (!plist.isRegularFile()) return null
+    return Regex("<key>WorkspacePath</key>\\s*<string>([^<]*)</string>")
+        .find(plist.readText())
+        ?.groupValues
+        ?.get(1)
+        ?.replace("&lt;", "<")
+        ?.replace("&gt;", ">")
+        ?.replace("&amp;", "&")
+}
