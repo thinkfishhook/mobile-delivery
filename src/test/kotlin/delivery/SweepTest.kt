@@ -271,6 +271,29 @@ class SweepTest {
     }
 
     @Test
+    fun `a two-part build no delivery-branch commit counts to says how to stop auditing it`() =
+        temp { output ->
+            // Drippy's 198.1 came from another history: count 198 is off main's first parent.
+            val world = World(output)
+            world.apple.builds +=
+                TestFlightBuild(
+                    "foreign",
+                    "26.09.01",
+                    "300.1",
+                    "VALID",
+                    false,
+                    now.toOffsetDateTime().toString(),
+                )
+            world.apple.testers += "foreign"
+            val report = world.sweep().run(sha, audit = true)
+            assertEquals(
+                "No first-parent commit on the delivery branch has count 300, so build 300.1 has no source to record. If it was not built from that branch, move `baseline` in `.github/delivery.json` to a commit whose count is above 300 and maintenance stops auditing it.",
+                report.findings.single { it.repairError != null }.repairError,
+            )
+            assertTrue(world.tags.tags.isEmpty())
+        }
+
+    @Test
     fun `incident sync failures are repair errors but do not hide findings`() = temp { output ->
         val world = World(output)
         world.incidents.failure = true
