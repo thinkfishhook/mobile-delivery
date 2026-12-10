@@ -254,7 +254,7 @@ class Sweep(
                             ?: commitInNotes(apple.notes(build.id))
                             ?: source.commitWithCount(number.count)
                     ) {
-                        "No delivery-branch commit has count ${number.count}"
+                        "No first-parent commit on the delivery branch has count ${number.count}, so build $number has no source to record. If it was not built from that branch, move `baseline` in `.github/delivery.json` to a commit whose count is above ${number.count} and maintenance stops auditing it."
                     }
                 require(preparation != null || source.count(sha) == number.count) {
                     "Commit $sha does not match build $number"

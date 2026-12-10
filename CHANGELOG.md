@@ -48,6 +48,8 @@ format. Releases use [Semantic Versioning](https://semver.org/).
   when `build_numbering` is set to anything but `commit_count`, refuses a shallow checkout,
   and names the existing build when a count would not sort above it. The split `ci.yml`
   flow keeps its setting.
+- Maintenance explains a two-part TestFlight build whose count matches no first-parent
+  commit and how to stop auditing it, in place of `No delivery-branch commit has count N`.
 - Package decodes build file and extension profile entries with line breaks, and its
   credential check names an entry that is not base64 before anything is reserved. A
   Drippy entry failed only after reservation, with a headline that asked for a rerun.
