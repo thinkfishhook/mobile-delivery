@@ -65,7 +65,7 @@ internal fun runTask(
             return
         }
         "runnerCleanup" -> {
-            runnerCleanup(root, env)
+            runnerCleanup(root, env, commands)
             return
         }
         "installAsc" -> {

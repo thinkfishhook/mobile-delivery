@@ -140,7 +140,8 @@ the called commit with `job.workflow_sha`, which needs runner v2.334.0 or newer.
 
 On a self-hosted runner, Acceptance and Package end by removing the workspace's `build`
 directory and the Xcode DerivedData folders whose workspace is that checkout, after their
-evidence is retained. Other workspaces and Xcode's shared caches stay. The step prints the
+evidence is retained. It looks where Xcode's `IDECustomDerivedDataLocation` setting points,
+otherwise under `~/Library/Developer/Xcode/DerivedData`, and says how many folders it found. Other workspaces and Xcode's shared caches stay. The step prints the
 free space left and warns under 20 GB, so a filling runner host shows in the run before a
 build fails with `No space left on device`. The next Acceptance builds from scratch.
 

@@ -60,9 +60,58 @@ class RunnerCleanupTest {
         assertTrue(sibling.exists())
         assertTrue(other.exists())
         assertTrue(cache.exists())
-        assertContains(output, "Removed `build` and 1 DerivedData folder of this workspace")
+        assertContains(
+            output,
+            "Removed `build` and 1 of 3 Xcode DerivedData folders in ${home.resolve("Library/Developer/Xcode/DerivedData")}, the ones this workspace built;",
+        )
         assertContains(output, "GB free on the runner volume")
     }
+
+    // Drippy's runner removed 0 DerivedData folders: Xcode can keep them elsewhere, and a
+    // workspace path can reach the checkout through a symbolic link.
+    @Test
+    fun `cleanup follows Xcode's custom DerivedData location and linked workspace paths`() =
+        temp { dir ->
+            val home = dir.resolve("home").createDirectories()
+            val root = dir.resolve("real/_work/App/App").createDirectories()
+            val link =
+                dir.resolve("linked").also { it.createSymbolicLinkPointingTo(dir.resolve("real")) }
+            val custom = dir.resolve("Volumes/Builds/DerivedData")
+            val mine =
+                custom.resolve("App-aaa").createDirectories().also {
+                    it.resolve("info.plist")
+                        .writeText(
+                            "<plist><dict><key>WorkspacePath</key><string>$link/_work/App/App/App.xcodeproj</string></dict></plist>"
+                        )
+                }
+            val commands =
+                RecordingCommands().apply {
+                    respond = { call ->
+                        assertEquals(
+                            listOf(
+                                "defaults",
+                                "read",
+                                "com.apple.dt.Xcode",
+                                "IDECustomDerivedDataLocation",
+                            ),
+                            call.args,
+                        )
+                        CommandResult(0, "$custom\n", "")
+                    }
+                }
+            val (output, error) =
+                captured {
+                    runTask(
+                        arrayOf("runnerCleanup"),
+                        root,
+                        mapOf("HOME" to home.toString(), "RUNNER_ENVIRONMENT" to "self-hosted"),
+                        commands,
+                    )
+                }
+            assertNull(error, output)
+            assertFalse(mine.exists())
+            assertContains(output, "1 of 1 Xcode DerivedData folders in $custom")
+        }
 
     @Test
     fun `cleanup warns when the runner volume is nearly full`() {
