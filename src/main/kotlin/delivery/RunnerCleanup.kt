@@ -24,30 +24,56 @@ private const val LOW_DISK_BYTES = 20L * 1024 * 1024 * 1024
 // "No space left on device". After Acceptance and Package, remove this job's build output: the
 // workspace's `build` directory and the Xcode DerivedData whose workspace is this checkout. Other
 // workspaces, other runners on the host and Xcode's shared caches are left alone.
-internal fun runnerCleanup(root: Path, env: Map<String, String>) {
+internal fun runnerCleanup(root: Path, env: Map<String, String>, commands: Commands) {
     if (env["RUNNER_ENVIRONMENT"] != "self-hosted") {
         println("Runner cleanup runs only on self-hosted runners; nothing removed.")
         return
     }
     val workspace = root.toAbsolutePath().normalize()
     workspace.resolve("build").toFile().deleteRecursively()
-    val derived = env["HOME"]?.let { Path.of(it, "Library/Developer/Xcode/DerivedData") }
-    val removed =
+    val derived = derivedDataLocation(env, commands)
+    val projects =
         derived
             ?.takeIf { it.isDirectory() }
             ?.listDirectoryEntries()
             .orEmpty()
-            .filter { folder ->
-                workspacePath(folder)?.let { Path.of(it).normalize().startsWith(workspace) } == true
-            }
-            .onEach { it.toFile().deleteRecursively() }
+            .mapNotNull { folder -> workspacePath(folder)?.let { folder to it } }
+    val removed =
+        projects
+            .filter { (_, path) -> within(Path.of(path), workspace) }
+            .onEach { (folder, _) -> folder.toFile().deleteRecursively() }
     val free = workspace.toFile().usableSpace
-    val folders = if (removed.size == 1) "folder" else "folders"
     println(
-        "Removed `build` and ${removed.size} DerivedData $folders of this workspace; " +
+        "Removed `build` and ${removed.size} of ${projects.size} Xcode DerivedData folders in " +
+            "${derived ?: "no known location"}, the ones this workspace built; " +
             "%.1f GB free on the runner volume.".format(free / GB)
     )
     diskWarning(free)?.let(::println)
+}
+
+// Xcode's own setting wins over the default under the home directory.
+private fun derivedDataLocation(env: Map<String, String>, commands: Commands): Path? {
+    val custom = runCatching {
+        commands.execute(
+            listOf("defaults", "read", "com.apple.dt.Xcode", "IDECustomDerivedDataLocation")
+        )
+    }
+        .getOrNull()
+        ?.takeIf { it.exit == 0 }
+        ?.stdout
+        ?.trim()
+        ?.takeIf { it.startsWith("/") }
+    return custom?.let(Path::of)
+        ?: env["HOME"]?.let { Path.of(it, "Library/Developer/Xcode/DerivedData") }
+}
+
+// Compare both as written and with symbolic links resolved.
+private fun within(path: Path, workspace: Path): Boolean {
+    fun real(value: Path) = runCatching { value.toRealPath() }.getOrNull()
+    val candidates =
+        listOfNotNull(path.normalize(), real(path) ?: real(path.parent)?.resolve(path.fileName))
+    val roots = listOfNotNull(workspace, real(workspace))
+    return candidates.any { candidate -> roots.any { candidate.startsWith(it) } }
 }
 
 internal fun diskWarning(free: Long): String? =
