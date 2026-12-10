@@ -180,6 +180,7 @@ internal fun archiveDiagnostics(
     files: List<ByteArray>,
     public: String,
     limit: Int = 10,
+    source: Path? = null,
 ): List<String> {
     val values =
         files
@@ -194,7 +195,32 @@ internal fun archiveDiagnostics(
         .map(String::trim)
         .filter { Regex("(^|\\s)(fatal )?error:").containsMatchIn(it) }
         .distinct()
+        .map { line -> source?.let { line.replace("$it/", "") } ?: line }
         .map { line -> if (values.any { it in line }) WITHHELD else line.take(300) }
         .take(limit)
         .toList()
+}
+
+// Xcode refuses a profile that lacks a capability or entitlement the target now uses. Only the
+// owner can regenerate the profile, and a rerun signs with the same secret.
+internal fun profileProblem(
+    diagnostics: List<String>,
+    app: ProvisionedTarget,
+    targets: List<ProvisionedTarget>,
+): OwnerAction? {
+    val pattern =
+        Regex(
+            "Provisioning profile \"([^\"]+)\" doesn't include the (.+?)\\. \\(in target '([^']+)'"
+        )
+    val match = diagnostics.firstNotNullOfOrNull { pattern.find(it) } ?: return null
+    val (profile, missing, target) = match.destructured
+    val secret =
+        targets
+            .find { it.target == target && it != app }
+            ?.let { "the `${it.bundleId}` entry of `IOS_EMBEDDED_PROFILES`" }
+            ?: "`IOS_PROFILE_BASE64`"
+    return OwnerAction(
+        "Provisioning profile \"$profile\" for target `$target` doesn't include the $missing.",
+        "Regenerate \"$profile\" in the Apple Developer portal so it includes the $missing, then set it again as $secret as docs/credentials.md shows. Then use Re-run failed jobs; the stages do not run again.",
+    )
 }

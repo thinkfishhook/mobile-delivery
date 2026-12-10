@@ -104,6 +104,11 @@ Distribution certificate, and download the `.mobileprovision`. Base64, one line.
 base64 < App.mobileprovision | tr -d '\n' | gh secret set IOS_PROFILE_BASE64 --env ios-delivery
 ```
 
+A profile carries the capabilities its App ID had when it was generated. When the app adds
+one, such as Sign in with Apple, enable it on the App ID, regenerate the profile, and set
+the secret again. Until then Package stops with an owner action that names the profile,
+the target and the missing capability.
+
 ## Receipts
 
 ### `IOS_RECEIPT_TOKEN`

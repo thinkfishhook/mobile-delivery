@@ -93,6 +93,48 @@ class ArchiveBuildFilesTest {
         )
     }
 
+    // Drippy's first archive after adding Sign in with Apple failed on its App Store profile.
+    @Test
+    fun `a profile that lacks a capability is an owner action naming the profile secret`() {
+        val source = Path.of("/var/folders/T/delivery-source-1/source")
+        val log =
+            """
+            $source/App.xcodeproj: error: Provisioning profile "App Store" doesn't include the Sign In with Apple capability. (in target 'App' from project 'App')
+            $source/App.xcodeproj: error: Provisioning profile "App Store" doesn't include the com.apple.developer.applesignin entitlement. (in target 'App' from project 'App')
+            """
+                .trimIndent()
+        val diagnostics = archiveDiagnostics(log, emptyList(), "", source = source)
+        assertEquals(
+            "App.xcodeproj: error: Provisioning profile \"App Store\" doesn't include the Sign In with Apple capability. (in target 'App' from project 'App')",
+            diagnostics.first(),
+        )
+        val app = ProvisionedTarget("App", "com.example.app")
+        val widget = ProvisionedTarget("AppWidget", "com.example.app.widget")
+        val problem = assertNotNull(profileProblem(diagnostics, app, listOf(app, widget)))
+        assertIs<OwnerAction>(problem)
+        assertEquals(
+            "Provisioning profile \"App Store\" for target `App` doesn't include the Sign In with Apple capability.",
+            problem.message,
+        )
+        assertEquals(
+            "Regenerate \"App Store\" in the Apple Developer portal so it includes the Sign In with Apple capability, then set it again as `IOS_PROFILE_BASE64` as docs/credentials.md shows. Then use Re-run failed jobs; the stages do not run again.",
+            problem.fix,
+        )
+        val extension =
+            profileProblem(
+                listOf(
+                    "error: Provisioning profile \"Widget\" doesn't include the App Groups capability. (in target 'AppWidget' from project 'App')"
+                ),
+                app,
+                listOf(app, widget),
+            )
+        assertContains(
+            extension!!.fix,
+            "the `com.example.app.widget` entry of `IOS_EMBEDDED_PROFILES`",
+        )
+        assertNull(profileProblem(listOf("error: cannot find 'x' in scope"), app, listOf(app)))
+    }
+
     @Test
     fun `wrapped base64 decodes to the same file`() = temp { root ->
         root.resolve("app").createDirectories()

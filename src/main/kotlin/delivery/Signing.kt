@@ -307,25 +307,32 @@ class Signing(
                         env = appEnvironment(env, config.buildEnvironment),
                     )
                 } catch (error: CommandError) {
-                    if (private) {
-                        val diagnostics =
-                            archiveDiagnostics(
-                                if (log.exists()) log.readText() else "",
-                                config.buildFiles.mapNotNull {
-                                    source.resolve(it.path).takeIf(Path::isRegularFile)?.readBytes()
-                                },
-                                json.encodeToString(DeliveryConfig.serializer(), config),
-                            )
+                    val diagnostics =
+                        archiveDiagnostics(
+                            if (log.exists()) log.readText() else "",
+                            config.buildFiles.mapNotNull {
+                                source.resolve(it.path).takeIf(Path::isRegularFile)?.readBytes()
+                            },
+                            json.encodeToString(DeliveryConfig.serializer(), config),
+                            source = source,
+                        )
+                    profileProblem(
+                            diagnostics,
+                            config.provisioningTargets.first(),
+                            config.provisioningTargets,
+                        )
+                        ?.let { throw it }
+                    if (private)
                         throw CommandError(
-                            "Archive failed with build files enabled (exit ${error.exit}); " +
+                            "Archive failed with build files enabled (exit ${error.exit})" +
                                 if (diagnostics.isEmpty())
-                                    "Xcode reported no error line, and its other output is not kept"
+                                    "; Xcode reported no error line, and its other output is not kept"
                                 else
-                                    "Xcode reported:\n" +
-                                        diagnostics.joinToString("\n") { "- $it" },
+                                    ": " +
+                                        diagnostics.first() +
+                                        diagnostics.drop(1).joinToString("") { "\n- $it" },
                             error.exit,
                         )
-                    }
                     if (sourceCompilationFailed(log.readText()))
                         throw ArtifactError("Release compilation failed; see archive.log")
                     throw error
