@@ -179,3 +179,21 @@ test('pipeline package and deploy jobs are found under the caller job name and r
   foreign.options.integrationBranch = 'trunk';
   await assert.rejects(reportDelivery(foreign.options), /integration push/);
 });
+
+test('an owner action names its fix as the next step and asks the owner', async () => {
+  const f = fixture({ role: 'package' });
+  f.jobs[0].name = 'Pipeline / Package';
+  f.options.operationJob = 'Package';
+  f.run.path = '.github/workflows/pipeline.yml';
+  f.annotations.push({ annotation_level: 'failure', title: 'Package', message: 'Owner action: `ios-delivery` environment is missing `ASC_KEY_ID`.' });
+  f.annotations.push({ annotation_level: 'notice', title: 'mobile-delivery-next', message: 'Add `ASC_KEY_ID` to the `ios-delivery` environment, then use Re-run failed jobs. The stages do not run again.' });
+  await reportDelivery(f.options);
+  assert.match(f.issues[0].body, /Next step: Owner: Add `ASC_KEY_ID` to the `ios-delivery` environment, then use Re-run failed jobs\. The stages do not run again\./);
+  assert.doesNotMatch(f.issues[0].body, /Rerun Package/);
+  assert.ok(f.issues[0].labels.includes('needs-owner'));
+  assert.match(f.issues[0].title, /^\[needs-owner\] Package/);
+  // A success resolves it: no credential-used proof is needed for a named fix.
+  f.jobs[0].conclusion = 'success';
+  f.annotations.splice(1);
+  assert.equal((await reportDelivery(f.options)).outcome, 'resolved');
+});
