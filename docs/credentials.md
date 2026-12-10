@@ -27,7 +27,7 @@ breaks in build file and extension profile entries, but not in the signing keys.
 | `IOS_EMBEDDED_PROFILES` | Package, maintenance `verify-signing` | When `.github/delivery.json` declares `embedded_targets` |
 
 Package and Deploy internal check their keys before they read the ledger or reserve a
-build number. A missing key, or a build file or extension profile entry that is not
+`<commit count>.<attempt>` build number ([Build numbers](pipeline-stages.md#build-numbers)). A missing key, or a build file or extension profile entry that is not
 base64, fails the job with one line that names it, such as
 ``✗ Package: `ios-delivery` environment is missing `ASC_KEY_ID`.`` Add the key, then use
 **Re-run failed jobs**.

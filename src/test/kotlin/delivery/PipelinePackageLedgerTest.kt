@@ -100,6 +100,35 @@ class PipelinePackageLedgerTest {
     }
 
     @Test
+    fun `pipeline candidates are numbered count dot attempt without a numbering option`() =
+        temp { root ->
+            val harness = Harness(root)
+            assertEquals(BuildNumbering.RESERVATION_SEQUENCE, config.buildNumbering)
+            val request = candidate()
+            harness.world.source.shas = listOf("f".repeat(40), request.sha, "b".repeat(40))
+            val count = harness.world.source.count(request.sha)
+            val pipeline = harness.service.prepare(request, root) {}.record
+            assertEquals(BuildNumber("$count.1"), pipeline.manifest!!.number)
+            // A new Pipeline run of the same commit is a new submission attempt.
+            val again = harness.service.prepare(candidate(run = "124"), root) {}.record
+            assertEquals(BuildNumber("$count.2"), again.manifest!!.number)
+            // The legacy split flow keeps its configured sequence.
+            val legacy = preparationRequest(run = "125")
+            harness.service.verify(legacy, root)
+            assertEquals(
+                3,
+                harness.service
+                    .prepare(legacy, root)
+                    .record
+                    .manifest!!
+                    .number
+                    .value
+                    .split('.')
+                    .size,
+            )
+        }
+
+    @Test
     fun `commit-count numbering gives pipeline candidates count dot attempt numbers`() =
         temp { root ->
             val harness = Harness(root, BuildNumbering.COMMIT_COUNT)

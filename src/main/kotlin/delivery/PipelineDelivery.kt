@@ -21,6 +21,20 @@ private fun spoken(items: List<String>) =
     if (items.size <= 1) items.joinToString()
     else items.dropLast(1).joinToString(", ") + " and " + items.last()
 
+// The Pipeline numbers every build `<commit count>.<attempt>`. A delivery.json that configures
+// another numbering contradicts it; saying `commit_count` is accepted.
+internal fun numberingConflict(root: Path, env: Map<String, String>): String? {
+    val name = env["DELIVERY_CONFIG"]?.takeIf { it.isNotBlank() } ?: DeliveryConfig.DEFAULT_PATH
+    val configured =
+        json
+            .parseToJsonElement(root.resolve(name).toFile().readText())
+            .jsonObject["build_numbering"]
+            ?.jsonPrimitive
+            ?.content ?: return null
+    if (configured == "commit_count") return null
+    return "`$name` sets `build_numbering` to `$configured`, but the Pipeline numbers every build `<commit count>.<attempt>`. Remove `build_numbering`."
+}
+
 // Each credential the job binds, by the secret name the owner sets: the named secrets, then each
 // declared build file input and extension profile inside IOS_BUILD_FILES and IOS_EMBEDDED_PROFILES.
 internal fun missingCredentials(
@@ -281,6 +295,8 @@ internal class CandidateDelivery(
                     "${job.title} runs only for a push to `$branch`; this run is a ${event ?: "run"} to `${ref.orEmpty()}`. Restrict the `$DELIVERY_ENVIRONMENT` environment to `$branch`."
                 )
             val config = DeliveryConfig.load(root, env)
+            if (job == DeliveryJob.PACKAGE)
+                numberingConflict(root, env)?.let { throw OwnerAction(it) }
             missingCredentials(job, config, env)
                 .takeIf { it.isNotEmpty() }
                 ?.let {

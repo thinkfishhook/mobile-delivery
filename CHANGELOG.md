@@ -42,6 +42,12 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The Pipeline's Package always numbers a build `<commit count>.<attempt>`, whatever
+  `.github/delivery.json` says. Drippy had no `build_numbering`, so its first build took
+  `198.1.4` from the sequence instead of `536.1`. Package stops before reading anything
+  when `build_numbering` is set to anything but `commit_count`, refuses a shallow checkout,
+  and names the existing build when a count would not sort above it. The split `ci.yml`
+  flow keeps its setting.
 - Package decodes build file and extension profile entries with line breaks, and its
   credential check names an entry that is not base64 before anything is reserved. A
   Drippy entry failed only after reservation, with a headline that asked for a rerun.

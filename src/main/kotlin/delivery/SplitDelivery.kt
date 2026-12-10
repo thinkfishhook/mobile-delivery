@@ -75,9 +75,12 @@ class SplitDelivery(
                     .map { it.version }
                     .toSet(),
             )
+        // The shared Pipeline proves its Candidate in-run (`verified`) and always numbers it
+        // `<commit count>.<attempt>`; the legacy split flow keeps its configured numbering.
+        val pipeline = verified != null
         val useCommitCount =
             request.origin == PackageOrigin.CI_VERIFIED &&
-                config.buildNumbering == BuildNumbering.COMMIT_COUNT
+                (pipeline || config.buildNumbering == BuildNumbering.COMMIT_COUNT)
         val commitCount: (() -> Int)? =
             if (useCommitCount) ({ source.count(request.sha) }) else null
         val preparation = reservations.reserve(request, version, commitCount)

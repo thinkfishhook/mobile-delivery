@@ -56,6 +56,11 @@ class GitSource(
 
     override fun count(sha: String) = git("rev-list", "--count", sha).toInt()
 
+    fun requireFullHistory() =
+        require(git("rev-parse", "--is-shallow-repository") != "true") {
+            "This checkout is shallow, so its commit count is not the build number. Check out with `fetch-depth: 0`."
+        }
+
     override fun isAncestor(ancestor: String, descendant: String): Boolean {
         val result =
             commands.execute(
