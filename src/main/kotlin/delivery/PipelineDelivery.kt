@@ -4,7 +4,11 @@ import java.nio.file.Path
 import kotlinx.serialization.json.*
 
 // A failure only the owner can repair: a switch, a missing secret or the integration branch.
-internal open class OwnerAction(message: String) : IllegalArgumentException(message)
+// `fix` becomes the incident's next step; a rerun alone would fail the same way.
+internal open class OwnerAction(
+    message: String,
+    val fix: String = "$message Then use Re-run failed jobs; the stages do not run again.",
+) : IllegalArgumentException(message)
 
 internal const val CREDENTIALS_DOC =
     "https://github.com/thinkfishhook/mobile-delivery/blob/trunk/docs/pipeline-stages.md#credentials"
@@ -14,7 +18,8 @@ internal const val CREDENTIALS_DOC =
 // anything.
 internal class MissingCredentials(val job: DeliveryJob, val names: List<String>) :
     OwnerAction(
-        "`$DELIVERY_ENVIRONMENT` environment is missing ${spoken(names)}. Fish Hook apps keep signing credentials in the `$DELIVERY_ENVIRONMENT` environment."
+        "`$DELIVERY_ENVIRONMENT` environment is missing ${spoken(names)}. Fish Hook apps keep signing credentials in the `$DELIVERY_ENVIRONMENT` environment.",
+        "Set each of these in the `$DELIVERY_ENVIRONMENT` environment as docs/credentials.md shows: ${spoken(names)}. Then use Re-run failed jobs; the stages do not run again.",
     )
 
 private fun spoken(items: List<String>) =
@@ -174,6 +179,7 @@ internal class DeliveryReport(
             }
             is InvalidReceiptName ->
                 annotate(Annotation("error", "RECEIPT_RECORD", "mobile-delivery-owner"))
+            is OwnerAction -> annotate(Annotation("notice", error.fix, "mobile-delivery-next"))
         }
         outputs(mapOf(job.flag to "false"))
         writeStageResult(root, job, sha, "failed", headline)
@@ -208,8 +214,8 @@ internal class DeliveryReport(
         )
         val next =
             when (error) {
+                is OwnerAction -> "Owner: ${error.fix}"
                 is CredentialProblem,
-                is OwnerAction,
                 is InvalidReceiptName ->
                     "Owner: repair what the headline names, then rerun ${job.title}. The stages do not run again."
                 is NotACandidate ->
@@ -296,7 +302,12 @@ internal class CandidateDelivery(
                 )
             val config = DeliveryConfig.load(root, env)
             if (job == DeliveryJob.PACKAGE)
-                numberingConflict(root, env)?.let { throw OwnerAction(it) }
+                numberingConflict(root, env)?.let {
+                    throw OwnerAction(
+                        it,
+                        "Remove `build_numbering` from `.github/delivery.json` and push; a rerun reads this commit's configuration again.",
+                    )
+                }
             missingCredentials(job, config, env)
                 .takeIf { it.isNotEmpty() }
                 ?.let {

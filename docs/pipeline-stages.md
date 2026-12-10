@@ -226,7 +226,10 @@ is reported as `skipped: superseded`, never cancelled. A failure leads with one 
 `Owner action: …` for a credential, switch or secret only the owner can repair, otherwise
 the failure and the job to rerun. Use **Re-run failed jobs**: a Package rerun reuses the
 sealed package and never reserves a second number, and the stages do not run again. An
-independent reporter files the incident issue for each job, as CI's reporter does.
+independent reporter files the incident issue for each job, as CI's reporter does. For an
+owner action the incident is labelled `needs-owner` and its next step names the fix, such
+as the secrets to set, or a push when the fix is in `.github/delivery.json`, since a rerun
+reads the same commit.
 
 ## Move an app from ci.yml and testflight-deploy.yml
 

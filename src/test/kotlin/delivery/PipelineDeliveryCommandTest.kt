@@ -181,7 +181,8 @@ class PipelineDeliveryCommandTest {
                     "::error title=Deploy internal::Owner action: IOS_DELIVERY_ENABLED must be exactly true or false"
                 )
         )
-        assertContains(invalid.summary, "Owner: repair what the headline names")
+        assertContains(invalid.summary, "Owner: IOS_DELIVERY_ENABLED must be exactly true or false")
+        assertContains(invalid.summary, "Then use Re-run failed jobs; the stages do not run again.")
     }
 
     @Test
@@ -203,6 +204,11 @@ class PipelineDeliveryCommandTest {
         assertTrue(remote.reads.isEmpty(), "nothing read: ${remote.reads}")
         assertTrue(remote.writes.isEmpty(), "nothing reserved: ${remote.writes}")
         assertTrue(remote.commands.calls.isEmpty())
+        // The incident's next step names the fix, not a rerun that would fail the same way.
+        assertContains(
+            result.output.lines(),
+            "::notice title=mobile-delivery-next::Set each of these in the `ios-delivery` environment as docs/credentials.md shows: `ASC_KEY_ID` and `IOS_PROFILE_BASE64`. Then use Re-run failed jobs; the stages do not run again.",
+        )
         assertContains(
             result.summary,
             "✗ Package: `ios-delivery` environment is missing `ASC_KEY_ID` and `IOS_PROFILE_BASE64`.",
@@ -236,6 +242,12 @@ class PipelineDeliveryCommandTest {
             )
             assertTrue(remote.reads.isEmpty(), "nothing read: ${remote.reads}")
             assertTrue(remote.commands.calls.isEmpty())
+            // A rerun reads the same commit, so the fix is a new push.
+            assertContains(
+                result.output.lines(),
+                "::notice title=mobile-delivery-next::Remove `build_numbering` from `.github/delivery.json` and push; a rerun reads this commit's configuration again.",
+            )
+            assertContains(result.summary, "Owner: Remove `build_numbering`")
 
             // Saying what the Pipeline does anyway is no contradiction.
             numbered("commit_count")

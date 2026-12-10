@@ -91,6 +91,9 @@ export async function reportDelivery({ api, repository, runId, attempt, role, op
   })()) : [];
   const ownerSecrets = [...new Set(annotations.filter(a => a.title === 'mobile-delivery-owner' && /^[A-Z][A-Z0-9_]+$/.test(a.message)).map(a => a.message))];
   const owner = ownerSecrets.length > 0;
+  // An owner action the engine can name (a missing secret, a setting) arrives as its fix.
+  const ownerFix = annotations.filter(a => a.title === 'mobile-delivery-next').map(a => redact(a.message, secrets).slice(0, 400))[0];
+  const needsOwner = owner || Boolean(ownerFix);
   const signals = annotations.filter(a => ['failure', 'warning'].includes(a.annotation_level)).slice(0, 30).map(a => ({
     title: redact(a.title || 'Diagnostic', secrets).slice(0, 180),
     message: redact(a.message, secrets).slice(0, 400),
@@ -116,19 +119,19 @@ export async function reportDelivery({ api, repository, runId, attempt, role, op
   const entry = { key: operationKey, sha: source.sha, run: runUrl, conclusion: job.conclusion, phases };
   const history = [...(previous?.history || []).filter(h => h.key !== operationKey), entry].slice(-20);
   const data = { schema: 1, role, mode, branch: source.branch, history, ownerSecrets: [...new Set([...(previous?.ownerSecrets || []), ...ownerSecrets])] };
-  const next = owner ? 'Owner: repair the named credential or record, then rerun the failed operation.' : role === 'package' ? 'Inspect the named phase. Rerun Package; it reuses a sealed package, never reserves a second number, and the stages do not run again.' : role === 'ci' ? 'Reproduce the named command/tests at this exact SHA using the app verification configuration. Fix the failing phase and push to the integration branch.' : 'Inspect the named phase and Apple state before retrying. For an uncertain upload, reconcile the existing build; do not blindly rebuild or upload a new identity.';
+  const next = ownerFix ? `Owner: ${ownerFix}` : owner ? 'Owner: repair the named credential or record, then rerun the failed operation.' : role === 'package' ? 'Inspect the named phase. Rerun Package; it reuses a sealed package, never reserves a second number, and the stages do not run again.' : role === 'ci' ? 'Reproduce the named command/tests at this exact SHA using the app verification configuration. Fix the failing phase and push to the integration branch.' : 'Inspect the named phase and Apple state before retrying. For an uncertain upload, reconcile the existing build; do not blindly rebuild or upload a new identity.';
   const diagnostics = signals.map(a => `- **${cell(a.title)}** — ${cell(a.message)}${a.location ? ` — ${cell(a.location)}` : ''}`).join('\n') || '- No structured diagnostic survived. Inspect the failed phase in the linked run; no clean result is claimed.';
   const block = `${start}\nState: OPEN\n\nMode: ${mode}; ${role}; repository ${repository}\nSource: refs/heads/${cell(source.branch)} at ${source.sha}\nRun: [${operationKey}](${runUrl})${source.upstream ? `; upstream [CI](https://github.com/${repository}/actions/runs/${source.upstream})` : ''}\nFailed phase: ${phases.map(cell).join(', ') || 'runner/job startup'} (${cell(job.conclusion)})\n${data.ownerSecrets.length ? `Owner checks still required: ${data.ownerSecrets.join(', ')}\n` : ''}\n\n${diagnostics}\n\nNext step: ${next}\n\nHistory (latest 20 attempts):\n${history.map(h => `- [${h.key}](${h.run}): ${h.sha} — ${cell(h.conclusion)}`).join('\n')}\n\n${dataPrefix}${encoded(data)} -->\n${end}`;
   const body = replaceBlock(issue?.body || marker, block);
   requireValue(body.length <= 55000, 'Incident plus human content exceeds safe issue limit; preserve human text and shorten it before retrying');
   if (issue) {
-    if (owner) await ensureOwnerLabel(api);
+    if (needsOwner) await ensureOwnerLabel(api);
     const labels = (issue.labels || []).map(label => typeof label === 'string' ? label : label.name);
-    await api(`issues/${issue.number}`, { body, ...(owner ? { labels: [...new Set([...labels, 'needs-owner'])] } : {}) }, 'PATCH');
+    await api(`issues/${issue.number}`, { body, ...(needsOwner ? { labels: [...new Set([...labels, 'needs-owner'])] } : {}) }, 'PATCH');
   } else {
-    if (owner) await ensureOwnerLabel(api);
+    if (needsOwner) await ensureOwnerLabel(api);
     try {
-      issue = await api('issues', { title: `${owner ? '[needs-owner] ' : ''}${role === 'ci' ? 'CI' : role === 'package' ? 'Package' : 'TestFlight'} ${mode} operation failed on ${source.branch}`.slice(0, 240), body, labels: owner ? ['bug', 'needs-owner'] : ['bug'] });
+      issue = await api('issues', { title: `${needsOwner ? '[needs-owner] ' : ''}${role === 'ci' ? 'CI' : role === 'package' ? 'Package' : 'TestFlight'} ${mode} operation failed on ${source.branch}`.slice(0, 240), body, labels: needsOwner ? ['bug', 'needs-owner'] : ['bug'] });
     } catch (error) {
       const accepted = (await pages(api, 'issues?state=all')).filter(i => !i.pull_request && i.body?.includes(marker) && ownedData(i.body)?.history?.some(h => h.key === operationKey));
       requireValue(accepted.length <= 1, 'Duplicate incidents after uncertain create; human reconciliation required');
