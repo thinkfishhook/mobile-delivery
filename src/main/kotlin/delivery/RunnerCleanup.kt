@@ -22,8 +22,9 @@ private const val LOW_DISK_BYTES = 20L * 1024 * 1024 * 1024
 
 // A self-hosted runner keeps its disk between jobs, and a full disk fails the next build with
 // "No space left on device". After Acceptance and Package, remove this job's build output: the
-// workspace's `build` directory and the Xcode DerivedData whose workspace is this checkout. Other
-// workspaces, other runners on the host and Xcode's shared caches are left alone.
+// workspace's `build` directory and the Xcode DerivedData built from this checkout or from a
+// source snapshot that no longer exists. Other workspaces, running jobs and Xcode's shared caches
+// are left alone.
 internal fun runnerCleanup(root: Path, env: Map<String, String>, commands: Commands) {
     if (env["RUNNER_ENVIRONMENT"] != "self-hosted") {
         println("Runner cleanup runs only on self-hosted runners; nothing removed.")
@@ -40,12 +41,15 @@ internal fun runnerCleanup(root: Path, env: Map<String, String>, commands: Comma
             .mapNotNull { folder -> workspacePath(folder)?.let { folder to it } }
     val removed =
         projects
-            .filter { (_, path) -> within(Path.of(path), workspace) }
+            .filter { (_, path) ->
+                within(Path.of(path), workspace) || finishedSnapshot(Path.of(path))
+            }
             .onEach { (folder, _) -> folder.toFile().deleteRecursively() }
     val free = workspace.toFile().usableSpace
     println(
         "Removed `build` and ${removed.size} of ${projects.size} Xcode DerivedData folders in " +
-            "${derived ?: "no known location"}, the ones this workspace built; " +
+            "${derived ?: "no known location"}, the ones this workspace or a finished source " +
+            "snapshot built; " +
             "%.1f GB free on the runner volume.".format(free / GB)
     )
     diskWarning(free)?.let(::println)
@@ -65,6 +69,16 @@ private fun derivedDataLocation(env: Map<String, String>, commands: Commands): P
         ?.takeIf { it.startsWith("/") }
     return custom?.let(Path::of)
         ?: env["HOME"]?.let { Path.of(it, "Library/Developer/Xcode/DerivedData") }
+}
+
+// The stages build in a temporary `delivery-source-*/source` snapshot that is removed after
+// the job, so its DerivedData is orphaned once the snapshot is gone. A running job's stays.
+private fun finishedSnapshot(path: Path): Boolean {
+    val names = path.normalize().map { it.toString() }
+    val index = names.indexOfFirst { it.startsWith("delivery-source-") }
+    if (index < 0 || names.getOrNull(index + 1) != "source") return false
+    val snapshot = path.root.resolve(path.normalize().subpath(0, index + 1))
+    return !snapshot.exists()
 }
 
 // Compare both as written and with symbolic links resolved.
