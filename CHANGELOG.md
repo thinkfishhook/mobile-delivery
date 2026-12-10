@@ -42,6 +42,10 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A failed archive with build files reports up to ten of Xcode's `error:` lines, such as a
+  missing shared scheme, in place of `build output was suppressed`. Its output goes to a
+  private temporary file that is deleted, and a line that quotes a file value is withheld.
+  Drippy's archive failed at once on a scheme it never shared, and the job named no cause.
 - An owner action in Package or Deploy internal gives its incident a `needs-owner` label and
   a next step that names the fix, such as the secrets to set. Drippy's missing-secret
   incident said to rerun Package, which fails the same way until the secret exists.

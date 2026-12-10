@@ -169,3 +169,32 @@ internal fun <T> withArchiveBuildFiles(
         }
     }
 }
+
+private const val WITHHELD = "(an error line that quotes a build file was withheld)"
+
+// Xcode's own `error:` lines from an archive whose build had file inputs, at most `limit`. A
+// line that contains 10 or more characters of any build file value is withheld, unless the
+// public configuration already names that value, so no file content reaches the job log.
+internal fun archiveDiagnostics(
+    log: String,
+    files: List<ByteArray>,
+    public: String,
+    limit: Int = 10,
+): List<String> {
+    val values =
+        files
+            .flatMap { bytes ->
+                bytes.decodeToString().split(Regex("[\\s\"'=<>;,]+")).flatMap {
+                    listOf(it) + it.split(Regex("[:/]+"))
+                }
+            }
+            .filter { it.length >= 10 && it !in public }
+            .toSet()
+    return log.lineSequence()
+        .map(String::trim)
+        .filter { Regex("(^|\\s)(fatal )?error:").containsMatchIn(it) }
+        .distinct()
+        .map { line -> if (values.any { it in line }) WITHHELD else line.take(300) }
+        .take(limit)
+        .toList()
+}

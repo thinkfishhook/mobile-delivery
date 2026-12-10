@@ -145,8 +145,10 @@ The Xcode target controls packaging. A file copied into the app is readable by
 anyone who obtains the IPA. Use client SDK configuration there and keep server
 credentials out of it. For a build-time-only file, exclude it from target resources
 and keep it out of generated products and evidence. Trusted build scripts can read
-staged files. Archive subprocess output is suppressed when file inputs are enabled
-so script output cannot copy their contents into retained logs. The engine removes
+staged files. With file inputs enabled, archive output goes to a private temporary file
+that is never retained, so script output cannot copy their contents into retained logs.
+A failed archive reports up to ten of Xcode's `error:` lines, such as a missing shared
+scheme; a line that contains 10 or more characters of a file value is withheld. The engine removes
 the staged files after the archive command, including on failure or graceful shutdown.
 
 ### Signing an embedded WidgetKit extension
