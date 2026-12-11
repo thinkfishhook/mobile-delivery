@@ -49,6 +49,29 @@ The flat `verification.commands` list still works and means what it always did: 
 the whole Commit stage, and the Acceptance stage is empty. `verify`, `ci` and `testflight`
 run every stage in order as one gate, so packaging still requires everything to pass.
 
+### Quarantine a test
+
+The test gate fails a stage when any test fails or is skipped. To leave a test out while it
+is fixed, list it under the stage's `quarantine` with the reason, as `Target/Class` or
+`Target/Class/method`:
+
+```json
+"acceptance": {
+  "commands": [["bash", "scripts/acceptance.sh", "-resultBundlePath", "build/tests/UITests.xcresult"]],
+  "test_reports": ["build/tests/UITests.xcresult"],
+  "quarantine": [
+    { "test": "AppUITests/LoginTests/testSignIn", "reason": "Emulator timeout, run 48623770745" }
+  ]
+}
+```
+
+Each of the stage's commands gets one `-skip-testing:<test>` argument per entry, so a script
+must pass extra arguments on to `xcodebuild test`. The test does not run, so nothing is
+skipped and the gate stays strict for every other test. The stage headline counts the
+quarantine (`1 command passed; 36 tests passed; 15 quarantined.`) and the job summary lists
+each test with its reason. Remove an entry once its test passes again. An `XCTSkip` inside
+the test is not needed and still fails the gate if the test runs.
+
 ## Run a stage
 
 The same engine command runs on a Mac and in Actions. Flags work locally; the composites

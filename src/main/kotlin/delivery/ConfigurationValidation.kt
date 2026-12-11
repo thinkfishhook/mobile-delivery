@@ -75,6 +75,17 @@ private fun stageProblems(checks: JsonObject, path: String): List<String> = buil
     }
     addAll(repositoryPathProblems(checks["test_reports"], "$path.test_reports"))
     addAll(repositoryPathProblems(checks["evidence"], "$path.evidence"))
+    val seen = mutableSetOf<String>()
+    (checks["quarantine"] as? JsonArray)?.forEachIndexed { index, entry ->
+        val item = entry as? JsonObject ?: return@forEachIndexed
+        val test = (item["test"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val reason = (item["reason"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (test != null && !Regex("[^/\\s]+/[^/\\s]+(/[^/\\s]+)?").matches(test))
+            add("$path.quarantine[$index].test must name Target/Class or Target/Class/method")
+        else if (test != null && !seen.add(test)) add("$path.quarantine[$index] repeats $test")
+        if (reason != null && reason.isBlank())
+            add("$path.quarantine[$index].reason must say why the test is quarantined")
+    }
 }
 
 private fun repositoryPathProblems(node: JsonElement?, path: String): List<String> {

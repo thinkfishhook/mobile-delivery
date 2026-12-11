@@ -118,6 +118,17 @@ class StagedVerificationConfigTest {
         )
     }
 
+    private fun quarantined(vararg tests: JsonObject) = buildJsonObject {
+        putJsonObject("stages") {
+            put("commit", stage("unit", "build/unit"))
+            putJsonObject("acceptance") {
+                putJsonArray("commands") { addJsonArray { add("ui") } }
+                putJsonArray("test_reports") { add("build/ui") }
+                putJsonArray("quarantine") { tests.forEach { add(it) } }
+            }
+        }
+    }
+
     @Test
     fun `invalid staged shapes are refused with the setting to change`() {
         val cases =
@@ -172,6 +183,31 @@ class StagedVerificationConfigTest {
                     }
                 } to "verification.stages.commit.evidence[0] must be a path inside the repository",
                 buildJsonObject {} to "verification.commands is missing",
+                quarantined(
+                    buildJsonObject {
+                        put("test", "LoginTests")
+                        put("reason", "Flaky")
+                    }
+                ) to
+                    "verification.stages.acceptance.quarantine[0].test must name Target/Class or Target/Class/method",
+                quarantined(
+                    buildJsonObject {
+                        put("test", "AppUITests/LoginTests")
+                        put("reason", " ")
+                    }
+                ) to
+                    "verification.stages.acceptance.quarantine[0].reason must say why the test is quarantined",
+                quarantined(
+                    buildJsonObject {
+                        put("test", "AppUITests/LoginTests/testSignIn")
+                        put("reason", "Flaky")
+                    },
+                    buildJsonObject {
+                        put("test", "AppUITests/LoginTests/testSignIn")
+                        put("reason", "Again")
+                    },
+                ) to
+                    "verification.stages.acceptance.quarantine[1] repeats AppUITests/LoginTests/testSignIn",
             )
         for ((verification, problem) in cases) {
             val failure = assertFails { DeliveryConfig.parse(withVerification(verification)) }

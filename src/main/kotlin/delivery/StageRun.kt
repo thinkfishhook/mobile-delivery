@@ -43,14 +43,22 @@ class StageRun(
         }
             .getOrDefault(0)
         fun count(number: Int, noun: String) = "$number $noun${if (number == 1) "" else "s"}"
+        val quarantined =
+            if (checks.quarantine.isEmpty()) "" else "; ${checks.quarantine.size} quarantined"
         passed(
             stage,
             sha,
-            "${count(checks.commands.size, "command")} passed; ${count(tests, "test")} passed.",
+            "${count(checks.commands.size, "command")} passed; ${count(tests, "test")} passed$quarantined.",
+            checks.quarantine,
         )
     }
 
-    private fun passed(stage: PipelineStage, sha: String, detail: String) {
+    private fun passed(
+        stage: PipelineStage,
+        sha: String,
+        detail: String,
+        quarantine: List<QuarantinedTest> = emptyList(),
+    ) {
         writeStageResult(root, stage, sha, "passed", detail)
         println("${stage.title} passed on $sha. $detail")
         writeRunSummary(
@@ -59,7 +67,14 @@ class StageRun(
             RunSummary("completed", "${stage.title} passed on $sha", emptyList(), emptyList()),
             stepSummary = false,
         )
-        stepSummary("\n## ${stage.title}: passed\n\nCommit `${sha.take(12)}`: $detail\n")
+        val quarantined =
+            if (quarantine.isEmpty()) ""
+            else
+                "\nQuarantined, not run:\n\n" +
+                    quarantine.joinToString("") { "- `${it.test}`: ${it.reason}\n" }
+        stepSummary(
+            "\n## ${stage.title}: passed\n\nCommit `${sha.take(12)}`: $detail\n$quarantined"
+        )
     }
 
     private fun failed(stage: PipelineStage, sha: String, error: Exception) {
