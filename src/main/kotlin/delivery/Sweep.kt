@@ -274,13 +274,10 @@ class Sweep(
                     }
                 if (!testable) return@mapNotNull null
                 val sha =
-                    requireNotNull(
-                        preparation?.request?.sha
-                            ?: commitInNotes(apple.notes(build.id))
-                            ?: source.commitWithCount(number.count)
-                    ) {
-                        "No first-parent commit on the delivery branch has count ${number.count}, so build $number has no source to record. If it was not built from that branch, move `baseline` in `.github/delivery.json` to a commit whose count is above ${number.count} and maintenance stops auditing it."
-                    }
+                    preparation?.request?.sha
+                        ?: commitInNotes(apple.notes(build.id))
+                        ?: source.commitWithCount(number.count)
+                        ?: return@mapNotNull unknownSource(version, number)
                 require(preparation != null || source.count(sha) == number.count) {
                     "Commit $sha does not match build $number"
                 }
@@ -303,6 +300,18 @@ class Sweep(
                 )
             }
         }
+    }
+
+    private fun unknownSource(version: MarketingVersion, number: BuildNumber): SweepFinding {
+        val count = number.count
+        return SweepFinding(
+            IncidentSubject.Receipt(version.toString(), number.toString()),
+            "receipt repair failed",
+            operatorAction =
+                "If it was, set `baseline` in `.github/delivery.json` to a commit numbered above $count. `git rev-list --count <sha>` gives a commit's number.",
+            repairError =
+                "TestFlight has build $version ($number), but no commit on the delivery branch is number $count, so the pipeline can't record which code it came from. It was most likely uploaded before this pipeline.",
+        )
     }
 
     // Reserved receipts bind the source through preparation; legacy ones encode its count.

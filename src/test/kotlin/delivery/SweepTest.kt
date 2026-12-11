@@ -315,7 +315,7 @@ class SweepTest {
     }
 
     @Test
-    fun `a two-part build no delivery-branch commit counts to says how to stop auditing it`() =
+    fun `a two-part build no delivery-branch commit counts to explains itself and the fix`() =
         temp { output ->
             // Drippy's 198.1 came from another history: count 198 is off main's first parent.
             val world = World(output)
@@ -330,9 +330,18 @@ class SweepTest {
                 )
             world.apple.testers += "foreign"
             val report = world.sweep().run(sha, audit = true)
+            val finding = report.findings.single { it.repairError != null }
             assertEquals(
-                "No first-parent commit on the delivery branch has count 300, so build 300.1 has no source to record. If it was not built from that branch, move `baseline` in `.github/delivery.json` to a commit whose count is above 300 and maintenance stops auditing it.",
-                report.findings.single { it.repairError != null }.repairError,
+                "TestFlight has build 26.09.01 (300.1), but no commit on the delivery branch is number 300, so the pipeline can't record which code it came from. It was most likely uploaded before this pipeline.",
+                finding.repairError,
+            )
+            assertEquals(
+                "If it was, set `baseline` in `.github/delivery.json` to a commit numbered above 300. `git rev-list --count <sha>` gives a commit's number.",
+                finding.operatorAction,
+            )
+            assertEquals(
+                "**What's wrong:** ${finding.repairError}\n\n**Does it matter?** Testers aren't affected. Without the record, nothing can tell which code this build came from, so it can't be promoted to the App Store.\n\n**What to do:** ${finding.operatorAction}\n\n**How this closes:** When the build gets its receipt tag, TestFlight no longer has it, or `baseline` moves past it.",
+                explain(finding.operationKey, listOf(finding)),
             )
             assertTrue(world.tags.tags.isEmpty())
         }

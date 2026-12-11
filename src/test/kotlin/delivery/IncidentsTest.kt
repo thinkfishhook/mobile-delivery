@@ -9,31 +9,37 @@ class IncidentsTest {
     fun `all incident kinds retain exact titles markers and close wording`() {
         val titles =
             mapOf(
-                "internal/0123456789abcdef" to "Beta delivery needs attention: 0123456789ab",
-                "appstore/26.09.01" to "App Store release needs attention: 26.09.01",
+                "internal/0123456789abcdef" to "Commit 0123456789ab isn't in TestFlight",
+                "appstore/26.09.01" to "App Store version 26.09.01 needs attention",
                 "appstore/review-submission-review-1" to
-                    "App Store release needs attention: review-submission-review-1",
-                "hold/7" to "iOS delivery needs attention: hold/7",
-                "receipt/26.09.01/234.1" to "iOS delivery needs attention: receipt/26.09.01/234.1",
-                "audit" to "iOS delivery needs attention: audit",
+                    "App Store review submission review-1 needs attention",
+                "hold/7" to "Release hold #7 needs attention",
+                "receipt/26.09.01/234.1" to
+                    "TestFlight build 26.09.01 (234.1) has no delivery record",
+                "audit" to "A delivery record doesn't match its build",
                 "credential/IOS_DISTRIBUTION_P12_PASSWORD" to
-                    "iOS delivery needs attention: credential/IOS_DISTRIBUTION_P12_PASSWORD",
-                "appstore" to "iOS delivery needs attention: appstore",
-                "incidents" to "iOS delivery needs attention: incidents",
+                    "The IOS_DISTRIBUTION_P12_PASSWORD secret isn't working",
+                "appstore" to "App Store Connect couldn't be read",
+                "incidents" to "Delivery issues couldn't be updated",
                 "legacy/unknown" to "iOS delivery needs attention: legacy/unknown",
             )
+        assertEquals("Needs action.", IncidentSubject.Audit.problem("needs action"))
+        assertEquals(
+            "Commit 0123456789ab isn't in TestFlight: needs action.",
+            IncidentSubject.BetaCommit("0123456789abcdef").problem("needs action"),
+        )
         for ((key, title) in titles) {
             val remote = Issues()
             remote.incidents.sync(listOf(problem(key, "Act")), "old") { true }
             assertEquals(title, remote.issues.single().string("title"))
-            val prefix =
-                if (key.startsWith("internal/") || key == "legacy/unknown") ""
-                else "Owner action required:\n\n"
-            val marker = "$prefix<!-- example-app-delivery:$key -->"
+            val marker = "<!-- example-app-delivery:$key -->"
             val start = "<!-- example-app-delivery-status:start -->"
             val end = "<!-- example-app-delivery-status:end -->"
+            val subject = IncidentSubject.fromKey(key)
             assertEquals(
-                "$marker\n\n$start\nState: OPEN\nKind: delivery\n\nAct\n$end",
+                "$marker\n\n$start\nState: OPEN\n\n**What's wrong:** ${subject.problem("needs action")}\n\n" +
+                    "**Does it matter?** ${subject.impact}\n\n**What to do:** Act\n\n" +
+                    "**How this closes:** ${subject.closes}\n$end",
                 remote.issues.single().string("body"),
             )
             remote.incidents.sync(emptyList(), "new") { false }
@@ -82,11 +88,7 @@ class IncidentsTest {
                 issue["labels"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet(),
                 subject.key,
             )
-            assertEquals(
-                ownerOnly,
-                issue.string("body").startsWith("Owner action required:"),
-                subject.key,
-            )
+            assertContains(issue.string("body"), "**What to do:** Act", message = subject.key)
         }
     }
 
@@ -110,7 +112,7 @@ class IncidentsTest {
             setOf("ios-delivery", "human-label", "needs-owner"),
             remote.issues.single()["labels"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet(),
         )
-        assertTrue(remote.issues.single().string("body").startsWith("Owner action required:"))
+        assertContains(remote.issues.single().string("body"), "**What's wrong:** Repair receipt")
         val writes = remote.writes()
         remote.incidents.sync(listOf(repair), "sha") { true }
         assertEquals(writes, remote.writes())
@@ -119,7 +121,7 @@ class IncidentsTest {
             setOf("ios-delivery", "human-label"),
             remote.issues.single()["labels"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet(),
         )
-        assertFalse(remote.issues.single().string("body").startsWith("Owner action required:"))
+        assertContains(remote.issues.single().string("body"), "**What to do:** Retry")
         assertEquals(1, remote.issues.size)
     }
 
@@ -150,10 +152,7 @@ class IncidentsTest {
         val findings = listOf(problem("hold/7", "Resolve hold"))
         remote.incidents.sync(findings, "sha") { true }
         val original = remote.issues.single()
-        val note =
-            "Human note\n" +
-                original.string("body").removePrefix("Owner action required:\n\n") +
-                "\nKeep this"
+        val note = "Human note\n" + original.string("body") + "\nKeep this"
         remote.issues[0] =
             JsonObject(
                 original +
@@ -163,7 +162,7 @@ class IncidentsTest {
                     )
             )
         remote.incidents.sync(findings, "sha") { true }
-        assertEquals("Owner action required:\n\n$note", remote.issues.single().string("body"))
+        assertEquals(note, remote.issues.single().string("body"))
         assertContains(remote.issues.single()["labels"].toString(), "needs-owner")
     }
 
@@ -180,7 +179,7 @@ class IncidentsTest {
             assertTrue(report.broken)
             assertEquals("open", remote.state("internal/old"))
             val issue = remote.issues.last()
-            assertTrue(issue.string("body").startsWith("Owner action required:"))
+            assertEquals("A delivery record doesn't match its build", issue.string("title"))
             assertContains(issue.string("body"), "deploy/testflight/hand-made")
             assertContains(issue["labels"].toString(), "needs-owner")
         }
@@ -275,7 +274,7 @@ class IncidentsTest {
         }
         assertEquals(1, remote.writes())
         val issue = remote.issues.single()
-        assertEquals("Beta delivery needs attention: sha", issue.string("title"))
+        assertEquals("Commit sha isn't in TestFlight", issue.string("title"))
         assertContains(issue["labels"].toString(), INCIDENT_LABEL)
         remote.issues[0] =
             JsonObject(

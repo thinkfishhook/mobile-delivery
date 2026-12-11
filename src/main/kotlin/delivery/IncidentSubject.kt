@@ -13,20 +13,95 @@ sealed interface IncidentSubject {
 
     val ownerOnly: Boolean
 
+    // Each incident reads the same way: a title naming the thing, then what's wrong, whether it
+    // matters, what to do and how the issue closes.
     val title: String
         get() =
             when (this) {
                 RedStreak -> "TestFlight verification needs attention"
-                is BetaCommit -> "Beta delivery needs attention: ${sha.take(12)}"
-                is AppStoreVersion -> "App Store release needs attention: $version"
-                is ReviewSubmission -> "App Store release needs attention: review-submission-$id"
-                is Credential,
-                is Hold,
-                is Receipt,
-                Audit,
-                AppStore,
-                Incidents,
+                is BetaCommit -> "Commit ${sha.take(12)} isn't in TestFlight"
+                is AppStoreVersion -> "App Store version $version needs attention"
+                is ReviewSubmission -> "App Store review submission $id needs attention"
+                is Credential -> "The $secret secret isn't working"
+                is Hold -> "Release hold #$issue needs attention"
+                is Receipt -> "TestFlight build $version ($number) has no delivery record"
+                Audit -> "A delivery record doesn't match its build"
+                AppStore -> "App Store Connect couldn't be read"
+                Incidents -> "Delivery issues couldn't be updated"
                 is Unknown -> "iOS delivery needs attention: $key"
+            }
+
+    // What's wrong, in a sentence, when a finding names only its outcome.
+    fun problem(outcome: String): String =
+        when (this) {
+            is BetaCommit ->
+                if (outcome == "not delivered")
+                    "Commit ${sha.take(12)} is the newest on the delivery branch but isn't in TestFlight."
+                else "Commit ${sha.take(12)} isn't in TestFlight: $outcome."
+            else ->
+                outcome
+                    .replaceFirstChar { it.uppercase() }
+                    .let {
+                        if (it.endsWith('.')) it else "$it."
+                    }
+        }
+
+    val impact: String
+        get() =
+            when (this) {
+                is BetaCommit -> "Yes. Testers don't have this commit's changes."
+                is Receipt ->
+                    "Testers aren't affected. Without the record, nothing can tell which code this build came from, so it can't be promoted to the App Store."
+                Audit ->
+                    "Yes. A record points at the wrong code, so promoting its build to the App Store isn't safe."
+                is Credential -> "Yes. Package and Deploy internal fail until the secret works."
+                is AppStoreVersion,
+                is ReviewSubmission,
+                is Hold,
+                AppStore ->
+                    "App Store releases wait until this is resolved. TestFlight isn't affected."
+                Incidents -> "Other delivery issues may be out of date until this is fixed."
+                RedStreak,
+                is Unknown -> "Check the linked run to judge."
+            }
+
+    val action: String
+        get() =
+            when (this) {
+                is BetaCommit -> "Rerun the Pipeline for this commit, or push a newer one."
+                is Receipt ->
+                    "Fix what the message above names, then run **Reconcile deliveries** again."
+                Audit ->
+                    "Check that the receipt tag named above points at the commit its build came from, fix or delete a hand-made tag, then run **Reconcile deliveries** with `audit`."
+                is Credential ->
+                    "Replace `$secret` in the `ios-delivery` environment. `docs/credentials.md` says where it comes from."
+                is AppStoreVersion,
+                is ReviewSubmission,
+                is Hold ->
+                    "Open this version in App Store Connect and resolve the state named above."
+                AppStore ->
+                    "Check the App Store Connect key and Apple's system status, then run **Reconcile deliveries** again."
+                Incidents ->
+                    "Check that the workflow token can write issues, then run **Reconcile deliveries** again."
+                RedStreak,
+                is Unknown -> "Open the linked run."
+            }
+
+    val closes: String
+        get() =
+            when (this) {
+                is BetaCommit -> "When this commit or a newer one reaches TestFlight."
+                is Receipt ->
+                    "When the build gets its receipt tag, TestFlight no longer has it, or `baseline` moves past it."
+                Audit -> "When an audit finds every record matches its build."
+                is Credential -> "When a run uses the secret successfully."
+                is AppStoreVersion,
+                is ReviewSubmission,
+                is Hold,
+                AppStore -> "When a sweep reads App Store state and finds nothing to do."
+                Incidents -> "When a sweep updates its issues without an error."
+                RedStreak,
+                is Unknown -> "When a sweep finds nothing to do."
             }
 
     data object RedStreak : IncidentSubject {

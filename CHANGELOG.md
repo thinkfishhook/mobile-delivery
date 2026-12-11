@@ -42,6 +42,12 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Every delivery issue reads the same way: a title naming the thing in plain words, then
+  **What's wrong**, **Does it matter?**, **What to do** and **How this closes**. Package and
+  Deploy internal failure issues fold the run details under **Details**. The bare
+  `Owner action required:` line and the `[needs-owner]` title prefix are gone; the
+  `needs-owner` label still marks them. A TestFlight build no commit counts to says it was
+  most likely uploaded before the pipeline and how to stop tracking it.
 - A receipt incident for a build below `baseline` closes once `baseline` moves past it,
   even while TestFlight still has the build. A receipt incident the sweep no longer reports
   but cannot confirm settled stays open as `State: WAITING` and says what closes it, in
