@@ -243,6 +243,31 @@ class IncidentsTest {
         SweepFinding(IncidentSubject.fromKey(key), "needs action", action)
 
     @Test
+    fun `an incident no longer detected but not confirmed says what closes it and stays open`() {
+        val remote = Issues()
+        val key = "receipt/26.09.01/234.1"
+        remote.incidents.sync(listOf(problem(key, "Act")), "sha") { true }
+        val note =
+            "No longer detected. This closes when build 26.09.01 (234.1) gets its receipt tag."
+        repeat(2) {
+            remote.incidents.reconcile(emptyList(), "sha") { Settlement.Waiting(note) }
+        }
+        val issue = remote.issues.single()
+        assertEquals("open", issue.string("state"))
+        assertContains(issue.string("body"), "State: WAITING\n\n$note\n")
+        assertFalse(issue.string("body").contains("State: OPEN"))
+        remote.incidents.reconcile(emptyList(), "sha") {
+            Settlement.Settled("Build 234.1 is below `baseline`.")
+        }
+        assertEquals("closed", remote.issues.single().string("state"))
+        assertEquals("completed", remote.issues.single().string("state_reason"))
+        assertContains(
+            remote.issues.single().string("body"),
+            "State: RESOLVED\n\nBuild 234.1 is below `baseline`.\n",
+        )
+    }
+
+    @Test
     fun `incidents open once update in place and resolve with human notes kept`() {
         val remote = Issues()
         repeat(2) {

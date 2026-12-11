@@ -100,15 +100,15 @@ class SweepTest {
                         world.apple.builds.replaceAll { it.copy(processingState = "PROCESSING") }
                     "absent" -> world.apple.builds.clear()
                 }
-                var capturedCheck: ((IncidentSubject) -> Boolean)? = null
+                var capturedSettle: ((IncidentSubject) -> Settlement)? = null
                 val incidents =
                     object : Incidents {
-                        override fun sync(
+                        override fun reconcile(
                             findings: List<SweepFinding>,
                             tip: String,
-                            checked: (IncidentSubject) -> Boolean,
+                            settle: (IncidentSubject) -> Settlement,
                         ) {
-                            capturedCheck = checked
+                            capturedSettle = settle
                         }
                     }
                 val store =
@@ -137,7 +137,8 @@ class SweepTest {
                         { false },
                     )
                     .run(sha, audit)
-                val check = assertNotNull(capturedCheck)
+                val settle = assertNotNull(capturedSettle)
+                val check = { key: IncidentSubject -> settle(key) is Settlement.Settled }
                 assertEquals(audit, check(IncidentSubject.fromKey("audit")))
                 for (key in
                     listOf(
@@ -150,6 +151,17 @@ class SweepTest {
                     check(IncidentSubject.fromKey("receipt/26.09.01/234.1")),
                     receiptState,
                 )
+                if (receiptState == "missing")
+                    assertEquals(
+                        Settlement.Waiting(
+                            "No longer detected. This closes when build 26.09.01 (234.1) gets its receipt tag or TestFlight no longer has it."
+                        ),
+                        settle(IncidentSubject.fromKey("receipt/26.09.01/234.1")),
+                    )
+                assertEquals(
+                    Settlement.Unread,
+                    settle(IncidentSubject.fromKey("credential/IOS_PROFILE_BASE64")),
+                )
                 assertTrue(check(IncidentSubject.fromKey("receipt/26.09.01/999.1")))
                 for (key in
                     listOf("internal/sha", "appstore", "incidents", "legacy/unknown")) assertTrue(
@@ -159,6 +171,38 @@ class SweepTest {
             }
         }
     }
+
+    @Test
+    fun `an incident for a build below the baseline closes once the baseline moves past it`() =
+        temp { output ->
+            // Drippy's #17: build 198.1 stayed valid in TestFlight after `baseline` moved past
+            // count 198, so the sweep stopped reporting it but never closed its incident.
+            val world = World(output)
+            world.source.shas = listOf(sha)
+            world.deliver(sha)
+            world.tags.tags.clear()
+            world.tags.failWrites = true
+            world.source.shas = listOf(sha, config.baseline)
+            var capturedSettle: ((IncidentSubject) -> Settlement)? = null
+            val incidents =
+                object : Incidents {
+                    override fun reconcile(
+                        findings: List<SweepFinding>,
+                        tip: String,
+                        settle: (IncidentSubject) -> Settlement,
+                    ) {
+                        capturedSettle = settle
+                    }
+                }
+            val report = world.sweep(incidents).run(sha, audit = true)
+            assertTrue(report.findings.none { it.operationKey is IncidentSubject.Receipt })
+            assertEquals(
+                Settlement.Settled(
+                    "Build 26.09.01 (234.1) is below `baseline` in `.github/delivery.json`, so it is no longer tracked."
+                ),
+                assertNotNull(capturedSettle)(IncidentSubject.fromKey("receipt/26.09.01/234.1")),
+            )
+        }
 
     private val sha = "source-sha"
 

@@ -42,6 +42,10 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A receipt incident for a build below `baseline` closes once `baseline` moves past it,
+  even while TestFlight still has the build. A receipt incident the sweep no longer reports
+  but cannot confirm settled stays open as `State: WAITING` and says what closes it, in
+  place of a stale `State: OPEN`.
 - A failed archive with build files reports up to ten of Xcode's `error:` lines, such as a
   missing shared scheme, in place of `build output was suppressed`. Its output goes to a
   private temporary file that is deleted, and a line that quotes a file value is withheld.
