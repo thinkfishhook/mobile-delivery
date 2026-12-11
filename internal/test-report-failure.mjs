@@ -157,8 +157,12 @@ test('pipeline package and deploy jobs are found under the caller job name and r
   pkg.options.operationJob = 'Package';
   pkg.run.path = '.github/workflows/pipeline.yml';
   assert.equal((await reportDelivery(pkg.options)).outcome, 'recorded');
-  assert.match(pkg.issues[0].title, /^Package pipeline operation failed on trunk/);
-  assert.match(pkg.issues[0].body, /Rerun Package/);
+  assert.equal(pkg.issues[0].title, 'Package failed on trunk');
+  assert.match(pkg.issues[0].body, /\*\*What's wrong:\*\* Package failed on trunk at [0-9a-f]{12}, in /);
+  assert.match(pkg.issues[0].body, /\*\*Does it matter\?\*\* Yes\. Nothing newer reaches TestFlight until Package passes\./);
+  assert.match(pkg.issues[0].body, /\*\*What to do:\*\* Fix what the run names, then use Re-run failed jobs\./);
+  assert.match(pkg.issues[0].body, /\*\*How this closes:\*\* When Package passes for the newest commit on trunk\./);
+  assert.match(pkg.issues[0].body, /<details><summary>Details<\/summary>/);
   const deploy = fixture({ role: 'deploy' });
   deploy.jobs[0].name = 'Pipeline / Deploy internal';
   deploy.options.operationJob = 'Deploy internal';
@@ -188,10 +192,10 @@ test('an owner action names its fix as the next step and asks the owner', async 
   f.annotations.push({ annotation_level: 'failure', title: 'Package', message: 'Owner action: `ios-delivery` environment is missing `ASC_KEY_ID`.' });
   f.annotations.push({ annotation_level: 'notice', title: 'mobile-delivery-next', message: 'Add `ASC_KEY_ID` to the `ios-delivery` environment, then use Re-run failed jobs. The stages do not run again.' });
   await reportDelivery(f.options);
-  assert.match(f.issues[0].body, /Next step: Owner: Add `ASC_KEY_ID` to the `ios-delivery` environment, then use Re-run failed jobs\. The stages do not run again\./);
-  assert.doesNotMatch(f.issues[0].body, /Rerun Package/);
+  assert.match(f.issues[0].body, /\*\*What to do:\*\* Add `ASC_KEY_ID` to the `ios-delivery` environment, then use Re-run failed jobs\. The stages do not run again\./);
+  assert.doesNotMatch(f.issues[0].body, /Fix what the run names/);
   assert.ok(f.issues[0].labels.includes('needs-owner'));
-  assert.match(f.issues[0].title, /^\[needs-owner\] Package/);
+  assert.equal(f.issues[0].title, 'Package failed on trunk');
   // A success resolves it: no credential-used proof is needed for a named fix.
   f.jobs[0].conclusion = 'success';
   f.annotations.splice(1);

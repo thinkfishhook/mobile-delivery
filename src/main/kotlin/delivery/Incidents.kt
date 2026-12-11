@@ -5,12 +5,19 @@ import kotlinx.serialization.json.*
 const val INCIDENT_LABEL = "ios-delivery"
 const val OWNER_LABEL = "needs-owner"
 
-private enum class IncidentKind(val marker: String, val ownerOnly: Boolean) {
-    DELIVERY("delivery", false),
-    RECORD_REPAIR("record-repair", true),
+private enum class IncidentKind(val ownerOnly: Boolean) {
+    DELIVERY(false),
+    RECORD_REPAIR(true),
 }
 
-private const val OWNER_PREFIX = "Owner action required:\n\n"
+// What's wrong, whether it matters, what to do and how the issue closes, in that order.
+internal fun explain(key: IncidentSubject, rows: List<SweepFinding>): String {
+    val wrong = rows.map { it.repairError ?: key.problem(it.outcome) }.distinct()
+    val actions = rows.mapNotNull { it.operatorAction }.distinct().ifEmpty { listOf(key.action) }
+    fun list(lines: List<String>) = lines.singleOrNull() ?: lines.joinToString("") { "\n- $it" }
+    return "**What's wrong:** ${list(wrong)}\n\n**Does it matter?** ${key.impact}\n\n" +
+        "**What to do:** ${list(actions)}\n\n**How this closes:** ${key.closes}"
+}
 
 // What a sweep can say about an open incident it reported nothing for this time.
 sealed interface Settlement {
@@ -86,21 +93,12 @@ class GitHubIncidents(
                 if (rows.any { it.repairError != null }) IncidentKind.RECORD_REPAIR
                 else IncidentKind.DELIVERY
             val ownerOnly = key.ownerOnly || kind.ownerOnly
-            val evidence =
-                rows.mapNotNull { it.operatorAction ?: it.repairError }.joinToString("\n")
-            val block = "$start\nState: OPEN\nKind: ${kind.marker}\n\n$evidence\n$end"
+            val block = "$start\nState: OPEN\n\n${explain(key, rows)}\n$end"
             val issue = open[key]
-            if (issue == null)
-                create(
-                    key,
-                    (if (ownerOnly) OWNER_PREFIX else "") + marker(key) + "\n\n" + block,
-                    ownerOnly,
-                )
+            if (issue == null) create(key, marker(key) + "\n\n" + block, ownerOnly)
             else {
                 val original = issue["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                val updated =
-                    (if (ownerOnly) OWNER_PREFIX else "") +
-                        status.replace(original.removePrefix(OWNER_PREFIX), block)
+                val updated = status.replace(original, block)
                 val labels =
                     issue["labels"]
                         ?.jsonArray
