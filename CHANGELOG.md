@@ -7,6 +7,10 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A stage's `quarantine` lists tests to leave out, each with a reason. The engine adds one
+  `-skip-testing` argument per test to the stage's commands, the headline counts them and the
+  job summary lists each with its reason. It replaces skipping a test in two places: an
+  `XCTSkip` in the test and a `-skip-testing` argument in the command.
 - `docs/credentials.md` documents every `ios-delivery` key: what it is, which job reads
   it, where to get it and the `gh secret set` command that stores it. A test fails when the
   Pipeline or its example binds a secret the page does not cover.

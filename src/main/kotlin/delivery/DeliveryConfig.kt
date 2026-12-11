@@ -52,6 +52,9 @@ data class XcodeApp(
     @SerialName("embedded_targets") val embeddedTargets: List<ProvisionedTarget> = emptyList(),
 )
 
+// A test a stage leaves out until it is fixed: `Target/Class` or `Target/Class/method`.
+@Serializable data class QuarantinedTest(val test: String, val reason: String)
+
 // The checks one pipeline stage runs on a clean snapshot of the commit.
 @Serializable
 data class StageChecks(
@@ -62,12 +65,22 @@ data class StageChecks(
     @SerialName("test_reports") val testReports: List<String>,
     // Extra directories kept with the run's evidence.
     val evidence: List<String> = emptyList(),
+    // Tests this stage leaves out, each with the reason. Every command gets one
+    // `-skip-testing:<test>` argument per entry, so the commands must pass extra arguments on to
+    // `xcodebuild test`. The headline counts them, so a quarantine is never silent.
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val quarantine: List<QuarantinedTest> = emptyList(),
 ) {
     fun isEmpty() = commands.isEmpty() && testReports.isEmpty() && evidence.isEmpty()
 
+    // The commands as they run, with this stage's quarantine applied.
+    fun runnable(): List<List<String>> = commands.map { command ->
+        command + quarantine.map { "-skip-testing:${it.test}" }
+    }
+
+    // Stages combine with each one's quarantine applied to its own commands only.
     operator fun plus(other: StageChecks) =
         StageChecks(
-            commands + other.commands,
+            runnable() + other.runnable(),
             testReports + other.testReports,
             evidence + other.evidence,
         )

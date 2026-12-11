@@ -49,7 +49,7 @@ class Verification(
         val totals = linkedMapOf<String, TestTotals>()
         val reportCommands = mutableMapOf<String, String>()
         try {
-            checks.commands.forEach { command ->
+            checks.runnable().forEach { command ->
                 log.appendText("Running ${command.joinToString(" ")}\n")
                 val before = reports.associate { (name, report) ->
                     name to report.path.reportSnapshot()

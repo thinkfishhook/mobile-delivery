@@ -155,6 +155,82 @@ class PipelineStageCommandTest {
     }
 
     @Test
+    fun `quarantined tests are left out of the stage and named with their reasons`() =
+        temp { root ->
+            val configuration =
+                json.parseToJsonElement(stagedConfiguration()).jsonObject.let { document ->
+                    val verification = document.getValue("verification").jsonObject
+                    val stages = verification.getValue("stages").jsonObject
+                    val acceptance = stages.getValue("acceptance").jsonObject
+                    JsonObject(
+                        document +
+                            ("verification" to
+                                JsonObject(
+                                    verification +
+                                        ("stages" to
+                                            JsonObject(
+                                                stages +
+                                                    ("acceptance" to
+                                                        JsonObject(
+                                                            acceptance +
+                                                                ("quarantine" to
+                                                                    buildJsonArray {
+                                                                        addJsonObject {
+                                                                            put(
+                                                                                "test",
+                                                                                "AppUITests/LoginTests/testSignIn",
+                                                                            )
+                                                                            put(
+                                                                                "reason",
+                                                                                "Emulator timeout in run 12",
+                                                                            )
+                                                                        }
+                                                                        addJsonObject {
+                                                                            put(
+                                                                                "test",
+                                                                                "AppUITests/WidgetTests",
+                                                                            )
+                                                                            put(
+                                                                                "reason",
+                                                                                "Fails every time since #25",
+                                                                            )
+                                                                        }
+                                                                    })
+                                                        ))
+                                            ))
+                                ))
+                    )
+                }
+            app(root, configuration.toString())
+            val fixture = StageApp()
+            val summary = root.resolve("summary.md")
+            val (out, error) =
+                captured {
+                    runTask(
+                        arrayOf("stage", "acceptance", "--sha", subject),
+                        root,
+                        mapOf("GITHUB_STEP_SUMMARY" to summary.toString()),
+                        fixture.commands,
+                    )
+                }
+            assertNull(error)
+            assertEquals(
+                listOf(
+                    "ui-tests",
+                    "build/ui",
+                    "-skip-testing:AppUITests/LoginTests/testSignIn",
+                    "-skip-testing:AppUITests/WidgetTests",
+                ),
+                fixture.commands.calls.single { it.args.first() == "ui-tests" }.args,
+            )
+            assertContains(out, "1 command passed; 1 test passed; 2 quarantined.")
+            assertContains(
+                summary.readText(),
+                "Quarantined, not run:\n\n- `AppUITests/LoginTests/testSignIn`: Emulator timeout in run 12\n- `AppUITests/WidgetTests`: Fails every time since #25\n",
+            )
+        }
+
+    @Test
     fun `a failing stage names the stage, the failing test and what it blocks`() = temp { root ->
         app(root)
         val fixture = StageApp(failing = mapOf("ui-tests" to "Expected the home screen"))
