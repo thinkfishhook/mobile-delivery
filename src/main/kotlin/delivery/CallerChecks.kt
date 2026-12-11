@@ -30,7 +30,7 @@ class CallerChecks {
                 "verify",
                 "select-xcode",
                 "testflight",
-                "maintenance",
+                "reconcile",
                 "app-store-release",
                 "app-store-rollout",
             )

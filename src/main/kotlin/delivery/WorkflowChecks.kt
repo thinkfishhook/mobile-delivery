@@ -38,7 +38,7 @@ class WorkflowChecks {
                                     "./ci",
                                     "./testflight-deploy",
                                     "./testflight",
-                                    "./maintenance",
+                                    "./reconcile",
                                     "./app-store-release",
                                     "./app-store-rollout",
                                 )

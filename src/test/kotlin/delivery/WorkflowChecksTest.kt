@@ -12,7 +12,7 @@ class WorkflowChecksTest {
             "verify",
             "select-xcode",
             "testflight",
-            "maintenance",
+            "reconcile",
             "app-store-release",
             "app-store-rollout",
         )
@@ -128,7 +128,7 @@ class WorkflowChecksTest {
                             "uploadBeta",
                             "finishRun",
                         ),
-                    "maintenance" to listOf("sweep", "audit", "appStorePreflight", "verifySigning"),
+                    "reconcile" to listOf("sweep", "audit", "appStorePreflight", "verifySigning"),
                     "app-store-release" to listOf("appStoreRelease"),
                     "app-store-rollout" to listOf("rolloutControl"),
                 )
@@ -291,12 +291,12 @@ class WorkflowChecksTest {
         temp { root ->
             val original =
                 Path.of(System.getProperty("delivery.root"))
-                    .resolve("maintenance/action.yml")
+                    .resolve("reconcile/action.yml")
                     .readText()
-            val path = root.resolve("maintenance/action.yml")
+            val path = root.resolve("reconcile/action.yml")
             path.parent.createDirectories()
             path.writeText(original)
-            CompositeChecks().validate(root, listOf("maintenance"))
+            CompositeChecks().validate(root, listOf("reconcile"))
             for (changed in
                 listOf(
                     original.replace(
@@ -309,7 +309,7 @@ class WorkflowChecksTest {
                     ),
                 )) {
                 path.writeText(changed)
-                assertFails { CompositeChecks().validate(root, listOf("maintenance")) }
+                assertFails { CompositeChecks().validate(root, listOf("reconcile")) }
             }
         }
 

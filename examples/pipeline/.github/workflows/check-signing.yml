@@ -1,25 +1,23 @@
-name: Delivery maintenance
+name: Check signing and App Store readiness
 on:
-  schedule:
-    - cron: '23 * * * *' # CHANGE ME: reconciliation cadence
   workflow_dispatch:
     inputs:
       operation:
-        description: Inspect delivery or diagnose signing
+        description: Check the signing credentials, or App Store release readiness
         type: choice
-        options: [sweep, audit, app-store-preflight, verify-signing]
-        default: sweep
+        options: [verify-signing, app-store-preflight]
+        default: verify-signing
 jobs:
-  maintenance:
+  check:
     runs-on: macos-26 # CHANGE ME: hosted macOS or your self-hosted labels
     timeout-minutes: 30
     environment: { name: ios-delivery, deployment: false }
     concurrency: { group: ios-delivery, queue: max, cancel-in-progress: false }
     permissions: { contents: read, actions: read, issues: write }
     steps:
-      - uses: thinkfishhook/mobile-delivery/maintenance@1050b2bf67c2e22289ee7452cf12bf089b6699ba # v1.1.1
+      - uses: thinkfishhook/mobile-delivery/reconcile@0000000000000000000000000000000000000000 # CHANGE ME: same pin as pipeline.yml
         with:
-          branch: trunk # CHANGE ME: same delivery branch
+          branch: main # CHANGE ME: same delivery branch
           dispatch: ${{ toJSON(inputs) }}
           delivery-enabled: ${{ vars.IOS_DELIVERY_ENABLED }}
           appstore-enabled: ${{ vars.IOS_APPSTORE_ENABLED }}

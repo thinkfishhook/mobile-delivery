@@ -2,7 +2,7 @@ package delivery
 
 import kotlinx.serialization.json.*
 
-// Workflow arguments identify composite roles (testflight, maintenance, app-store-release).
+// Workflow arguments identify composite roles (testflight, reconcile, app-store-release).
 // Caller paths come from GitHub metadata, never from a guessed filename.
 internal fun workflowFile(path: String?): String? =
     path?.substringBefore('@')?.substringAfter(".github/workflows/", "")?.takeIf {

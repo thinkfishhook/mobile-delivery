@@ -64,7 +64,7 @@ class GateTest {
         val output = root.resolve("output").createFile()
         val env =
             mapOf(
-                "DELIVERY_VALIDATION_MODE" to "maintenance",
+                "DELIVERY_VALIDATION_MODE" to "reconcile",
                 "DELIVERY_ACTION_BRANCH" to "main",
                 "GITHUB_REF" to "refs/heads/main",
                 "GITHUB_EVENT_NAME" to "workflow_dispatch",

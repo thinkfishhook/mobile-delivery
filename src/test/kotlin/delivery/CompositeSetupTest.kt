@@ -49,14 +49,14 @@ class CompositeSetupTest {
     }
 
     @Test
-    fun `scheduled maintenance always sweeps while manual dispatch preserves its operation`() =
+    fun `scheduled runs always reconcile while manual dispatch preserves the operation`() =
         temp { root ->
             for ((event, operation) in
-                listOf("schedule" to "sweep", "workflow_dispatch" to "audit")) {
+                listOf("schedule" to "reconcile", "workflow_dispatch" to "audit")) {
                 val output = root.resolve(event).createFile()
                 configureComposite(
                     mapOf(
-                        "ACTION_PATH" to "/tool/maintenance",
+                        "ACTION_PATH" to "/tool/reconcile",
                         "DELIVERY_ACTION_BRANCH" to "main",
                         "DELIVERY_ACTION_REPOSITORY" to "owner/tool",
                         "DELIVERY_ACTION_SHA" to "v1",

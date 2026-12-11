@@ -73,7 +73,7 @@ Scope the receipt token to the app repository with Contents and Workflows read/w
 permissions, and record its expiry. GitHub requires Workflows permission when a receipt
 points to a commit that changes workflow files.
 
-Dispatch `verify-signing` in the maintenance workflow and wait for it to pass. Then
+Dispatch **Check signing** (`verify-signing`) and wait for it to pass. Then
 set `IOS_DELIVERY_ENABLED=true` for the next normal integration push. Confirm the
 automatic deployment used the package from that CI run and the configured internal
 group can install the build. A `deploy/testflight/…` receipt identifies the delivered
@@ -104,7 +104,7 @@ procedure](docs/upgrade-v1.1.md#rollback) when switching allocation modes.
 For an interrupted or uncertain upload, rerun the original deployment to reconcile
 Apple's state and reuse the existing build. A fresh manual dispatch starts a new build
 from the selected branch. If a receipt write failed after delivery, replace an expired
-receipt token and rerun deployment or let maintenance repair the tag. Preserve
+receipt token and rerun deployment or let Reconcile deliveries repair the tag. Preserve
 tool-generated receipt tags and preparation refs. Legacy callers can use the retry
 command printed in their run summary.
 
@@ -172,7 +172,7 @@ Store the base64 value as a separate secret in the caller's `ios-delivery` envir
 base64 < Widget.mobileprovision | tr -d '\n' | gh secret set IOS_WIDGET_PROFILE_BASE64 --env ios-delivery
 ```
 
-Add the following input under `with:` on the CI, TestFlight Deploy, and maintenance
+Add the following input under `with:` on the CI, TestFlight Deploy, and Reconcile deliveries
 actions (or the legacy TestFlight action). Use an action revision containing this
 feature. Add one JSON property per extension.
 
@@ -181,7 +181,7 @@ embedded-profiles: |
   {"com.example.WidgetHost.Widget":"${{ secrets.IOS_WIDGET_PROFILE_BASE64 }}"}
 ```
 
-Run `gh workflow run maintenance.yml -f operation=verify-signing` to validate the
+Run `gh workflow run reconcile.yml -f operation=verify-signing` to validate the
 profiles and identity. To verify archive and export with an existing identity, use
 the [local archive command with an extension profile](docs/local-archive.md#apps-with-embedded-extensions).
 
@@ -189,7 +189,7 @@ the [local archive command with an extension profile](docs/local-archive.md#apps
 
 Ship the app's first release manually in App Store Connect so automation has approved
 metadata to reuse. Resolve unfinished drafts or review submissions and dispatch
-`app-store-preflight` in the maintenance workflow. Review its blockers, the caller's
+`app-store-preflight` in the Reconcile deliveries workflow. Review its blockers, the caller's
 release schedule, the receipt token's validity and the candidate's retained symbols.
 Then set `IOS_APPSTORE_ENABLED=true` to allow scheduled submission.
 
@@ -198,11 +198,11 @@ If Apple still has an open review submission, resolve it in App Store Connect be
 retrying. The rollout workflow can pause, resume or release a phased rollout to
 everyone. A pause affects automatic updates. Users can still download the current
 version manually. Check the `submit/appstore/…` receipt after submission and the
-`deploy/appstore/…` receipt after release and maintenance.
+`deploy/appstore/…` receipt after release and Reconcile deliveries.
 
 To block a bad build from public release, file a **Hold a TestFlight build** issue
 using the [hold form](examples/ISSUE_TEMPLATE/testflight-hold.yml). Create the
-`testflight-hold` label if maintenance has yet to do so, and exempt it from stale
+`testflight-hold` label if Reconcile deliveries has yet to do so, and exempt it from stale
 automation. Supply the exact version and build number. Close the hold with the
 fixing commit (`Fixes #<number>`) to allow builds containing the fix, or close it
 manually for a false alarm. If the build is already in review or rolling out,

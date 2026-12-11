@@ -162,7 +162,7 @@ jobs:
     # Fish Hook apps keep delivery credentials in the ios-delivery environment, limited to main.
     environment: { name: ios-delivery, deployment: false }
     permissions: { contents: write, actions: read, issues: write }
-    # Shared with maintenance and App Store jobs: ledger and Apple writes stay serialized.
+    # Shared with Reconcile deliveries and App Store jobs: ledger and Apple writes stay serialized.
     concurrency: { group: ios-delivery, queue: max, cancel-in-progress: false }
     outputs:
       packaged: ${{ steps.package.outputs.packaged }}

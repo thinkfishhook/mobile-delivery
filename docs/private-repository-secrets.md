@@ -22,7 +22,7 @@ actual branch throughout, including the action's `with.branch` and reporter's
 `integration-branch`.
 
 1. Remove the job-level `environment: { name: ios-delivery, deployment: false }`
-   (or `environment: ios-delivery`) from the CI, TestFlight deployment, maintenance,
+   (or `environment: ios-delivery`) from the CI, TestFlight deployment, Reconcile deliveries,
    App Store release, and rollout jobs. Skip creating the environment. Keep the
    existing concurrency groups, permissions, SHA pins and explicit named
    `with:` bindings, such as `asc-private-key: ${{ secrets.ASC_PRIVATE_KEY }}`.
@@ -40,7 +40,7 @@ actual branch throughout, including the action's `with.branch` and reporter's
      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
    ```
 
-3. Add `if: github.ref == 'refs/heads/main'` to the maintenance, release and
+3. Add `if: github.ref == 'refs/heads/main'` to the reconcile, release and
    rollout jobs. Keep their existing dispatch or schedule triggers. For a legacy
    TestFlight caller, keep its push branch filter and apply this same job guard.
 4. Keep the separate `pull_request` checks on read-only permissions and an
@@ -50,12 +50,12 @@ actual branch throughout, including the action's `with.branch` and reporter's
 
 The [shared Pipeline](pipeline-stages.md#credentials) does not use repository secrets:
 its Package and Deploy internal jobs always read the `ios-delivery` environment, which
-needs a plan with environments for private repositories. Maintenance, release and rollout
+needs a plan with environments for private repositories. Reconcile deliveries, release and rollout
 callers keep the steps above.
 
 CI preparation can use App Store Connect and signing credentials. Manual TestFlight
 preparation uses the same inputs, while the upload phase uses App Store Connect and
-the receipt token. Maintenance uses the credentials required by its selected
+the receipt token. Reconcile deliveries uses the credentials required by its selected
 operation, including signing inputs for `verify-signing`. App Store release uses
 App Store Connect and receipt access, and rollout uses App Store Connect. Keep the
 example's individual bindings; avoid job-wide secret environments and bulk secret forwarding.
@@ -85,18 +85,18 @@ with its usual file arguments plus `--secret-scope repository`. It configures th
 six Apple/signing secrets; set the receipt token separately. Omitting the flag
 continues to select `--env ios-delivery`.
 
-Verify a PR and an integration push with delivery disabled. Run the maintenance
+Verify a PR and an integration push with delivery disabled. Run the Reconcile deliveries
 diagnostic and wait for success before enabling TestFlight preparation:
 
 ```sh
-gh workflow run maintenance.yml --repo "$repo" --ref main -f operation=verify-signing
+gh workflow run reconcile.yml --repo "$repo" --ref main -f operation=verify-signing
 # After verify-signing passes:
 gh variable set IOS_DELIVERY_ENABLED --repo "$repo" --body true
 ```
 
 Confirm the next trusted push verifies, prepares, and deploys its sealed IPA to the
 internal group. Keep `IOS_APPSTORE_ENABLED=false` through initial manual release
-setup. Dispatch `maintenance.yml` on the trusted branch with
+setup. Dispatch `reconcile.yml` on the trusted branch with
 `-f operation=app-store-preflight`, review the result and release settings,
 then enable the App Store switch when ready. See the
 [App Store setup](../README.md#enable-the-app-store).

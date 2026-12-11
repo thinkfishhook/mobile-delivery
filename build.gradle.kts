@@ -33,7 +33,7 @@ tasks.test {
         "report-failure",
         "review",
         "testflight",
-        "maintenance",
+        "reconcile",
         "app-store-release",
         "app-store-rollout",
         "signoff-check",

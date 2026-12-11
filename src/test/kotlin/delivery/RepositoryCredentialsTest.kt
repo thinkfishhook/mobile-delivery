@@ -70,7 +70,7 @@ class RepositoryCredentialsTest {
                             "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')",
                         )
                         .replace(
-                            Regex("(?m)^(  (?:maintenance|release|rollout):)$"),
+                            Regex("(?m)^(  (?:reconcile|release|rollout):)$"),
                             "$1\n    if: github.ref == 'refs/heads/main'",
                         )
                 )

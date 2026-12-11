@@ -19,7 +19,7 @@ internal class CompositeChecks {
                     "uploadBeta",
                     "finishRun",
                 ),
-            "maintenance" to listOf("sweep", "audit", "appStorePreflight", "verifySigning"),
+            "reconcile" to listOf("sweep", "audit", "appStorePreflight", "verifySigning"),
             "app-store-release" to listOf("appStoreRelease"),
             "app-store-rollout" to listOf("rolloutControl"),
         )
@@ -175,14 +175,14 @@ internal class CompositeChecks {
                 }
             }
             val finish = steps.indexOfFirst { phase(it) == "finishRun" }
-            if (action == "maintenance") {
+            if (action == "reconcile") {
                 require(
                     steps.any {
                         artifact(it) &&
                             it["if"] == "always() && env.DELIVERY_OPERATION != 'verify-signing'"
                     }
                 ) {
-                    "$file: always retain maintenance evidence except for verify-signing"
+                    "$file: always retain reconcile evidence except for verify-signing"
                 }
             }
             if ("appStoreRelease" in phases) {
@@ -218,7 +218,7 @@ internal class CompositeChecks {
                     "ci" to "ci",
                     "testflight-deploy" to "deploy",
                     "testflight" to "delivery",
-                    "maintenance" to "maintenance",
+                    "reconcile" to "reconcile",
                     "app-store-release" to "release",
                     "app-store-rollout" to "rollout",
                 )
