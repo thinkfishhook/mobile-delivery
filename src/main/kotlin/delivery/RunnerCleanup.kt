@@ -55,6 +55,24 @@ internal fun runnerCleanup(root: Path, env: Map<String, String>, commands: Comma
     diskWarning(free)?.let(::println)
 }
 
+// A local stage builds in a temporary snapshot too. Once the snapshot is gone, its DerivedData
+// only fills the disk; the developer's own project DerivedData is left alone.
+internal fun removeFinishedSnapshotDerivedData(env: Map<String, String>, commands: Commands) {
+    val removed =
+        derivedDataLocation(env, commands)
+            ?.takeIf { it.isDirectory() }
+            ?.listDirectoryEntries()
+            .orEmpty()
+            .filter { folder ->
+                workspacePath(folder)?.let { finishedSnapshot(Path.of(it)) } == true
+            }
+            .onEach { it.toFile().deleteRecursively() }
+    if (removed.isNotEmpty())
+        println(
+            "Removed ${removed.size} Xcode DerivedData folder${if (removed.size == 1) "" else "s"} left by finished source snapshots."
+        )
+}
+
 // Xcode's own setting wins over the default under the home directory.
 private fun derivedDataLocation(env: Map<String, String>, commands: Commands): Path? {
     val custom = runCatching {

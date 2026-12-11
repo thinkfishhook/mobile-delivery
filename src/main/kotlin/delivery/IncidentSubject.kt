@@ -98,10 +98,11 @@ sealed interface IncidentSubject {
                 is AppStoreVersion,
                 is ReviewSubmission,
                 is Hold,
-                AppStore -> "When a sweep reads App Store state and finds nothing to do."
-                Incidents -> "When a sweep updates its issues without an error."
+                AppStore ->
+                    "When Reconcile deliveries reads App Store state and finds nothing to do."
+                Incidents -> "When Reconcile deliveries updates its issues without an error."
                 RedStreak,
-                is Unknown -> "When a sweep finds nothing to do."
+                is Unknown -> "When Reconcile deliveries finds nothing to do."
             }
 
     data object RedStreak : IncidentSubject {

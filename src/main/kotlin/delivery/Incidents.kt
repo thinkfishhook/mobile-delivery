@@ -165,7 +165,7 @@ class GitHubIncidents(
                 else if (settlement.resolution != null) settlement.resolution
                 else if (key is IncidentSubject.Credential)
                     "Resolved; successful credential use verified ${key.secret} at $tip."
-                else "Resolved; the last sweep found nothing to do."
+                else "Resolved; Reconcile deliveries found nothing to do."
             github.api(
                 "issues/${issue.string("number")}",
                 buildJsonObject {

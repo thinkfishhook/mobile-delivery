@@ -16,6 +16,9 @@ packaged, so no build number is reserved for a commit that a newer push supersed
 
 ## Vocabulary
 
+The [glossary](glossary.md) defines every word the Pipeline's messages use. This table maps
+the stage names to each store.
+
 | Term | Meaning | Apple today | Google Play (future adapter) |
 | --- | --- | --- | --- |
 | Change | A commit or pull request proposing new source | Same | Same |

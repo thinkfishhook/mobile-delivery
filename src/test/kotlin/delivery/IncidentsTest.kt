@@ -51,7 +51,7 @@ class IncidentsTest {
                 if (superseded) "Superseded by trunk new; this commit was not delivered."
                 else if (key.startsWith("credential/"))
                     "Resolved; successful credential use verified ${key.substringAfter("credential/")} at new."
-                else "Resolved; the last sweep found nothing to do."
+                else "Resolved; Reconcile deliveries found nothing to do."
             assertEquals(
                 "$marker\n\n$start\nState: $state\n\n$wording\n$end",
                 remote.issues.single().string("body"),
