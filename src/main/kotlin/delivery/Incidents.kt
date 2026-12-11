@@ -12,11 +12,30 @@ private enum class IncidentKind(val marker: String, val ownerOnly: Boolean) {
 
 private const val OWNER_PREFIX = "Owner action required:\n\n"
 
+// What a sweep can say about an open incident it reported nothing for this time.
+sealed interface Settlement {
+    // Confirmed settled. A resolution replaces the default closing wording.
+    data class Settled(val resolution: String? = null) : Settlement
+
+    // Not reported, but not confirmed settled either: it stays open and says what closes it.
+    data class Waiting(val note: String) : Settlement
+
+    // This sweep did not read the subject, so the incident is left exactly as it is.
+    data object Unread : Settlement
+}
+
 interface Incidents {
-    // Opens or updates an incident for every finding that needs a person. Closes the other open
-    // incidents, but only those whose key this sweep `checked`. Closed incidents are never read
-    // or reopened: a problem that comes back gets a new issue.
-    fun sync(findings: List<SweepFinding>, tip: String, checked: (IncidentSubject) -> Boolean)
+    // Opens or updates an incident for every finding that needs a person. Each other open
+    // incident is closed, marked waiting or left alone as `settle` says. Closed incidents are
+    // never read or reopened: a problem that comes back gets a new issue.
+    fun reconcile(
+        findings: List<SweepFinding>,
+        tip: String,
+        settle: (IncidentSubject) -> Settlement,
+    )
+
+    fun sync(findings: List<SweepFinding>, tip: String, checked: (IncidentSubject) -> Boolean) =
+        reconcile(findings, tip) { if (checked(it)) Settlement.Settled() else Settlement.Unread }
 }
 
 // Incidents are labelled issues found by an owner marker; nothing about them is stored.
@@ -52,10 +71,10 @@ class GitHubIncidents(
         return keyed.toMap()
     }
 
-    override fun sync(
+    override fun reconcile(
         findings: List<SweepFinding>,
         tip: String,
-        checked: (IncidentSubject) -> Boolean,
+        settle: (IncidentSubject) -> Settlement,
     ) {
         val problems =
             findings
@@ -108,7 +127,19 @@ class GitHubIncidents(
         val streak = open[IncidentSubject.RedStreak]
         val redCommits = streak?.let { redStreakCommits(it.string("body"), owner) }.orEmpty()
         (open - problems.keys).forEach { (key, issue) ->
-            if (!checked(key)) return@forEach
+            val settlement = settle(key)
+            if (settlement is Settlement.Waiting) {
+                val original = issue["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val updated =
+                    status.replace(original, "$start\nState: WAITING\n\n${settlement.note}\n$end")
+                if (updated != original)
+                    github.api(
+                        "issues/${issue.string("number")}",
+                        buildJsonObject { put("body", updated) },
+                        method = "PATCH",
+                    )
+            }
+            if (settlement !is Settlement.Settled) return@forEach
             val covered =
                 key is IncidentSubject.BetaCommit &&
                     redCommits.any {
@@ -133,6 +164,7 @@ class GitHubIncidents(
                 if (covered)
                     "Verification failure tracked in https://github.com/${github.repo}/issues/${streak!!.string("number")}."
                 else if (superseded) "Superseded by $branch $tip; this commit was not delivered."
+                else if (settlement.resolution != null) settlement.resolution
                 else if (key is IncidentSubject.Credential)
                     "Resolved; successful credential use verified ${key.secret} at $tip."
                 else "Resolved; the last sweep found nothing to do."

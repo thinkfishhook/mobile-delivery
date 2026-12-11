@@ -54,7 +54,7 @@ class Sweep(
                         "invalid receipt tag",
                         repairError = error.displayMessage(),
                     )
-                incidents.sync(listOf(finding), tip) { false }
+                incidents.reconcile(listOf(finding), tip) { Settlement.Unread }
                 return SweepReport(listOf(finding))
             }
         val repaired = mutableSetOf<String>()
@@ -90,8 +90,8 @@ class Sweep(
             it.operationKey == IncidentSubject.AppStore && it.repairError != null
         }
         try {
-            incidents.sync(findings, tip) { key ->
-                checked(key, audit, appStoreRead, facts.builds, receipts)
+            incidents.reconcile(findings, tip) { key ->
+                settle(key, audit, appStoreRead, facts.builds, receipts)
             }
             delivered?.let { onDelivered(tip, it) }
         } catch (error: Exception) {
@@ -153,35 +153,63 @@ class Sweep(
 
     // Whether this sweep looked closely enough at an incident's subject to close it. Absence from
     // the findings means nothing for what the sweep did not read.
-    private fun checked(
+    private fun settle(
         key: IncidentSubject,
         audit: Boolean,
         appStoreRead: Boolean,
         builds: List<TestFlightBuild>,
         receipts: Set<String>,
-    ) =
-        when (key) {
-            IncidentSubject.Audit -> audit
+    ): Settlement {
+        fun read(confirmed: Boolean) = if (confirmed) Settlement.Settled() else Settlement.Unread
+        return when (key) {
+            IncidentSubject.Audit -> read(audit)
             is IncidentSubject.Credential,
-            IncidentSubject.RedStreak -> false
-            // Settled once the receipt exists or Apple no longer has a build that needs one.
-            is IncidentSubject.Receipt -> {
-                "deploy/testflight/${key.version}/${key.number}" in receipts ||
-                    builds.none {
-                        it.version == key.version &&
-                            it.number == key.number &&
-                            it.processingState == "VALID" &&
-                            !it.expired
-                    }
-            }
+            IncidentSubject.RedStreak -> Settlement.Unread
+            is IncidentSubject.Receipt -> settleReceipt(key, builds, receipts)
             is IncidentSubject.AppStoreVersion,
             is IncidentSubject.ReviewSubmission,
-            is IncidentSubject.Hold -> appStoreRead
+            is IncidentSubject.Hold -> read(appStoreRead)
             is IncidentSubject.BetaCommit,
             IncidentSubject.AppStore,
             IncidentSubject.Incidents,
-            is IncidentSubject.Unknown -> true
+            is IncidentSubject.Unknown -> Settlement.Settled()
         }
+    }
+
+    // Settled once the receipt exists, Apple no longer has a build that needs one, or the build
+    // is below the baseline that repairReceipts stops at.
+    private fun settleReceipt(
+        key: IncidentSubject.Receipt,
+        builds: List<TestFlightBuild>,
+        receipts: Set<String>,
+    ): Settlement {
+        val build = "${key.version} (${key.number})"
+        if ("deploy/testflight/${key.version}/${key.number}" in receipts)
+            return Settlement.Settled()
+        if (
+            builds.none {
+                it.version == key.version &&
+                    it.number == key.number &&
+                    it.processingState == "VALID" &&
+                    !it.expired
+            }
+        )
+            return Settlement.Settled()
+        val number = runCatching { BuildNumber(key.number) }.getOrNull()
+        if (number != null && belowBaseline(number))
+            return Settlement.Settled(
+                "Build $build is below `baseline` in `.github/delivery.json`, so it is no longer tracked."
+            )
+        return Settlement.Waiting(
+            "No longer detected. This closes when build $build gets its receipt tag or TestFlight no longer has it."
+        )
+    }
+
+    private val baselineCount by lazy { source.count(config.baseline) }
+
+    // A build with no reservation whose commit count is below the baseline is not audited.
+    private fun belowBaseline(number: BuildNumber): Boolean =
+        number !in preparationRecords && (number.legacyCount ?: return false) < baselineCount
 
     private fun tipStatus(tip: String, traces: CommitTraces): SweepFinding {
         val key = IncidentSubject.BetaCommit(tip)
@@ -209,7 +237,6 @@ class Sweep(
     // Writes missing receipts for pipeline builds testers can install, whatever their age. Only
     // live builds without a receipt cost a call, and TestFlight expires those within 90 days.
     private fun repairReceipts(facts: BetaFacts, repaired: MutableSet<String>): List<SweepFinding> {
-        val baseline = source.count(config.baseline)
         return facts.builds.mapNotNull { build ->
             val version = runCatching { MarketingVersion(build.version) }.getOrNull()
             val number = runCatching { BuildNumber(build.number) }.getOrNull()
@@ -235,9 +262,7 @@ class Sweep(
                             requireInternalAudience(version, number, build.audience)
                         matching
                     }
-                if (
-                    preparation == null && (number.legacyCount ?: return@mapNotNull null) < baseline
-                )
+                if (preparation == null && (number.legacyCount == null || belowBaseline(number)))
                     return@mapNotNull null
                 // Not testable, or in a terminal TestFlight state such as expired: no receipt.
                 // Any other failure to read it is a repair error.

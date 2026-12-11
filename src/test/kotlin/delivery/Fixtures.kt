@@ -469,10 +469,10 @@ class FakeIncidents : Incidents {
     val synced = mutableListOf<List<SweepFinding>>()
     var failure = false
 
-    override fun sync(
+    override fun reconcile(
         findings: List<SweepFinding>,
         tip: String,
-        checked: (IncidentSubject) -> Boolean,
+        settle: (IncidentSubject) -> Settlement,
     ) {
         if (failure) throw CommandError("issue unavailable")
         synced += findings
