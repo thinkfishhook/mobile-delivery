@@ -210,6 +210,7 @@ remove it from review in App Store Connect or dispatch a rollout pause.
 
 ## More
 
+- [Glossary: what every word in the messages and issues means](docs/glossary.md)
 - [Run pipeline stages and sign off commits](docs/pipeline-stages.md)
 - [Move an app to the shared Pipeline](docs/pipeline-stages.md#move-an-app-from-ciyml-and-testflight-deployyml)
 - [Build a signed IPA locally with an existing keychain identity](docs/local-archive.md)

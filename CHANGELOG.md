@@ -46,6 +46,10 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `docs/glossary.md` defines every word the messages and issues use; issue and log text
+  says **Reconcile deliveries** in place of "sweep".
+- A local `stage` or `signoff` removes the Xcode DerivedData its finished source snapshot
+  left. During the Drippy trial a signing-off Mac went from 60 to 40 GB free in a day.
 - **Breaking:** the `maintenance` composite is now `reconcile`, named **Reconcile
   deliveries**, and its `sweep` operation is `reconcile`. Point callers at
   `thinkfishhook/mobile-delivery/reconcile@<sha>` and rename `sweep` in dispatch choices.

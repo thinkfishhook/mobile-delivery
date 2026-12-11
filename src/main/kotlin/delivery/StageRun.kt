@@ -33,6 +33,9 @@ class StageRun(
         } catch (error: Exception) {
             failed(stage, sha, error)
             throw error
+        } finally {
+            // In Actions the runnerCleanup step does this after evidence is retained.
+            if (env["GITHUB_ACTIONS"] != "true") removeFinishedSnapshotDerivedData(env, commands)
         }
         val tests = runCatching {
             json

@@ -19,6 +19,7 @@ internal class StageApp(private val failing: Map<String, String> = emptyMap()) {
             respond = { call ->
                 when (val name = call.args.first()) {
                     "uname" -> CommandResult(0, "arm64", "")
+                    "defaults" -> CommandResult(1, "", "no custom DerivedData location")
                     "xcodebuild" -> CommandResult(0, "Xcode ${config.xcode}", "")
                     "git" -> {
                         if (call.args.getOrNull(1) == "worktree" && call.args[2] == "add") {
@@ -127,6 +128,36 @@ class PipelineStageCommandTest {
             assertContains(summary.readText(), "1 command passed; 1 test passed.")
             assertTrue(root.resolve("build/pipeline/commit/tests.json").exists())
         }
+
+    // Each local signoff left a DerivedData folder for its deleted snapshot behind.
+    @Test
+    fun `a local stage removes the DerivedData its finished snapshot left`() = temp { dir ->
+        val root = dir.resolve("app").createDirectories()
+        app(root)
+        val home = dir.resolve("home")
+        fun derived(name: String, workspace: String) =
+            home.resolve("Library/Developer/Xcode/DerivedData/$name").createDirectories().also {
+                it.resolve("info.plist")
+                    .writeText(
+                        "<plist><dict><key>WorkspacePath</key><string>$workspace</string></dict></plist>"
+                    )
+            }
+        val orphan = derived("App-aaa", "${dir.resolve("delivery-source-1/source")}/App.xcodeproj")
+        val yours = derived("App-bbb", "$root/App.xcodeproj")
+        val (out, error) =
+            captured {
+                runTask(
+                    arrayOf("stage", "commit", "--sha", subject),
+                    root,
+                    mapOf("HOME" to home.toString()),
+                    StageApp().commands,
+                )
+            }
+        assertNull(error, out)
+        assertFalse(orphan.exists())
+        assertTrue(yours.exists())
+        assertContains(out, "Removed 1 Xcode DerivedData folder left by finished source snapshots.")
+    }
 
     @Test
     fun `acceptance stage runs the slow checks and legacy configuration has none`() = temp { root ->

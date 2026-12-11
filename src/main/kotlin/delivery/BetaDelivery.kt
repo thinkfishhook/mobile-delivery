@@ -196,7 +196,7 @@ class BetaDelivery(
             null -> StartDecision.Deliver(Plan.New)
             TraceState.UNCERTAIN ->
                 StartDecision.Refused(
-                    "Apple is still processing ${latest.detail}; wait for a sweep to confirm it instead of uploading again"
+                    "Apple is still processing ${latest.detail}; wait for Reconcile deliveries to confirm it instead of uploading again"
                 )
             TraceState.RESUMABLE -> StartDecision.Deliver(Plan.Resume(latest))
             // Once Actions has expired the bytes, any upload would long be visible in Apple.
@@ -372,7 +372,7 @@ class BetaDelivery(
                         "Apple rejected ${manifest.number}: ${upload.code} ${upload.reason}"
                     )
                 throw CommandError(
-                    "Upload outcome of ${manifest.number} is uncertain (${error.displayMessage()}); never upload it again, let a sweep confirm it"
+                    "Upload outcome of ${manifest.number} is uncertain (${error.displayMessage()}); never upload it again; let Reconcile deliveries confirm it"
                 )
             }
         }
@@ -389,7 +389,7 @@ class BetaDelivery(
     ): Receipt {
         val remote =
             requireNotNull(apple.lookup(version, number)) {
-                "$version/$number is not visible in App Store Connect yet; never upload it again, let a sweep confirm it"
+                "$version/$number is not visible in App Store Connect yet; never upload it again; let Reconcile deliveries confirm it"
             }
         require(!remote.expired && remote.processingState !in setOf("FAILED", "INVALID")) {
             "Apple marked $version/$number invalid; an explicit retry takes a new build number"
