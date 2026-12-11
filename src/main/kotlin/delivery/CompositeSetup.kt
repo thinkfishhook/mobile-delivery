@@ -101,7 +101,7 @@ internal fun configureComposite(env: Map<String, String>, root: Path = Path.of("
         requireNotNull(
             mapOf(
                 "testflight" to "delivery",
-                "maintenance" to "maintenance",
+                "reconcile" to "reconcile",
                 "app-store-release" to "release",
                 "app-store-rollout" to "rollout",
             )[name]
@@ -114,8 +114,9 @@ internal fun configureComposite(env: Map<String, String>, root: Path = Path.of("
         }
     val repository = env.getValue("DELIVERY_ACTION_REPOSITORY")
     val operation =
-        if (mode == "maintenance") {
-            if (env["GITHUB_EVENT_NAME"] == "schedule") "sweep" else dispatch.operation ?: "sweep"
+        if (mode == "reconcile") {
+            if (env["GITHUB_EVENT_NAME"] == "schedule") "reconcile"
+            else dispatch.operation ?: "reconcile"
         } else dispatch.operation
     val values =
         env.filterKeys {

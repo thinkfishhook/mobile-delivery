@@ -20,7 +20,7 @@ internal fun validateRepositoryDelivery(
         when (action) {
             "ci" -> setOf("push")
             "testflight-deploy" -> setOf("workflow_dispatch", "workflow_run")
-            "maintenance",
+            "reconcile",
             "app-store-release" -> setOf("workflow_dispatch", "schedule")
             "app-store-rollout" -> setOf("workflow_dispatch")
             "testflight" -> setOf("workflow_dispatch", "push")

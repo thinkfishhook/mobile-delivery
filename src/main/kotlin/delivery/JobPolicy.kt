@@ -8,8 +8,7 @@ private val callerPermissions =
         "ci" to linkedMapOf("contents" to "write", "actions" to "write", "issues" to "write"),
         "deploy" to linkedMapOf("contents" to "write", "actions" to "read", "issues" to "write"),
         "delivery" to linkedMapOf("contents" to "read", "actions" to "write", "issues" to "write"),
-        "maintenance" to
-            linkedMapOf("contents" to "read", "actions" to "read", "issues" to "write"),
+        "reconcile" to linkedMapOf("contents" to "read", "actions" to "read", "issues" to "write"),
         "release" to linkedMapOf("contents" to "read", "actions" to "read", "issues" to "read"),
         "verify" to linkedMapOf("contents" to "read"),
         "select-xcode" to linkedMapOf("contents" to "read"),
@@ -30,7 +29,7 @@ class JobPolicy(private val env: Map<String, String>) {
         val mode = env["DELIVERY_VALIDATION_MODE"]
         val minimum =
             requireNotNull(callerPermissions[mode]) {
-                "$caller: jobPolicy requires mode delivery, maintenance, release or rollout; found $mode"
+                "$caller: jobPolicy requires mode delivery, reconcile, release or rollout; found $mode"
             }
         val document = workflowDocument(root.resolve(".github/workflows/$file").readText())
         val job =

@@ -201,7 +201,7 @@ caller input such as `credential-scope`.
   `IOS_PROFILE_BASE64` and `IOS_RECEIPT_TOKEN`, plus the secrets the caller composes into
   `IOS_BUILD_FILES` and `IOS_EMBEDDED_PROFILES`. [Delivery credentials](credentials.md)
   says what each key is, which job reads it, where to get it and how to store it.
-- Maintenance, App Store release and App Store rollout read the same keys, so their jobs
+- Reconcile deliveries, Check signing, App Store release and App Store rollout read the same keys, so their jobs
   declare the same environment.
 - The caller still passes each secret by its own name; GitHub requires that for a reusable
   workflow. An environment secret takes precedence over a repository secret of the same
@@ -246,7 +246,7 @@ before upload, writes the `deploy/testflight/<version>/<build>` receipt and clos
 red-streak incident, as automatic deployment does. It never rebuilds.
 
 Both jobs run only for a push to `branch` and hold the `ios-delivery` queue shared with
-maintenance and App Store jobs. `delivery-enabled: false` skips both; any value other than
+Reconcile deliveries and App Store jobs. `delivery-enabled: false` skips both; any value other than
 `true` or `false` fails them with an owner action. A commit that is no longer the branch tip
 is reported as `skipped: superseded`, never cancelled. A failure leads with one headline:
 `Owner action: …` for a credential, switch or secret only the owner can repair, otherwise
@@ -266,7 +266,7 @@ reads the same commit.
    `testflight-deploy.yml` too, or keep it unchanged only for manual branch deployments:
    without a `Continuous Integration` workflow its `workflow_run` trigger never fires.
 3. Pin every mobile-delivery action and the Pipeline to the same full SHA, then run
-   `mobile-delivery callerChecks`. Keep `maintenance.yml`, `app-store-release.yml` and
+   `mobile-delivery callerChecks`. Keep `reconcile.yml`, `app-store-release.yml` and
    `app-store-rollout.yml`; they need no change.
 4. Merge with `IOS_DELIVERY_ENABLED=false` first if you want to watch the stages, then set it
    to `true`. The next trunk push shows Commit stage, Acceptance stage, Package and Deploy
@@ -276,7 +276,7 @@ The preparation ledger is shared. Pipeline packages are recorded under the calle
 such as `.github/workflows/pipeline.yml`, next to earlier `ci.yml` records, and are always
 numbered `<count>.<attempt>` ([Build numbers](#build-numbers)). Remove `build_numbering`
 from `.github/delivery.json` unless it says `commit_count`.
-Maintenance repairs receipts and reports queued Pipeline runs the same way.
+Reconcile deliveries repairs receipts and reports queued Pipeline runs the same way.
 
 ## Validated on a real app
 
@@ -297,7 +297,7 @@ On 2026-12-09 Drippy ran the Pipeline on three self-hosted Apple silicon Macs wi
   GitHub refused a job naming the environment from another branch before it reached a
   runner. Package named an entry that was not base64 as an owner action before it read
   anything, and the reporter filed the incident for `Pipeline / Package`.
-- Package and maintenance queued behind each other on `ios-delivery`, in both orders.
+- Package and Reconcile deliveries queued behind each other on `ios-delivery`, in both orders.
   **Re-run failed jobs** reran only Package and its reporter; GitHub listed the carried-over
   stage jobs under the new attempt, and the candidate proof accepts that record.
 - The test gate stopped a Commit stage whose emulator suites were skipped, and the headline

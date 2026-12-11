@@ -13,9 +13,8 @@ fun gate(env: Map<String, String>) {
             "delivery" -> "IOS_DELIVERY_ENABLED"
             "release",
             "rollout" -> "IOS_APPSTORE_ENABLED"
-            "maintenance" -> null // Diagnostics must work before deployment is enabled.
-            else ->
-                error("gate requires mode delivery, maintenance, release or rollout; found $mode")
+            "reconcile" -> null // Diagnostics must work before deployment is enabled.
+            else -> error("gate requires mode delivery, reconcile, release or rollout; found $mode")
         }
     if (switch != null)
         require(env[switch] in setOf("true", "false")) {

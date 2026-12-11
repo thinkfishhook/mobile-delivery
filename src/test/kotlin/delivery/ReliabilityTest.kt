@@ -290,7 +290,7 @@ class ReliabilityTest {
         assertFalse(queued(run(status = "completed")))
         assertFalse(queued(run(sha = "b".repeat(40))))
         assertFalse(queued(run(id = 123)))
-        assertFalse(queued(run(), "tools/delivery/maintenance@v1"))
+        assertFalse(queued(run(), "tools/delivery/reconcile@v1"))
         assertFalse(queued(run(), "other/delivery/testflight@v1"))
         assertFalse(queued("""{"id":456,"head_sha":"$selected","status":"queued"}"""))
     }

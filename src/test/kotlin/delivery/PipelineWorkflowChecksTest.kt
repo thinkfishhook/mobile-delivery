@@ -15,7 +15,7 @@ class PipelineWorkflowChecksTest {
                 "verify",
                 "select-xcode",
                 "testflight",
-                "maintenance",
+                "reconcile",
                 "app-store-release",
                 "app-store-rollout",
                 "signoff-check",

@@ -16,15 +16,15 @@ breaks in build file and extension profile entries, but not in the signing keys.
 
 | Key | Read by | Required |
 | --- | --- | --- |
-| `ASC_KEY_ID` | Package, Deploy internal, maintenance, App Store jobs | Always |
-| `ASC_ISSUER_ID` | Package, Deploy internal, maintenance, App Store jobs | Always |
-| `ASC_PRIVATE_KEY` | Package, Deploy internal, maintenance, App Store jobs | Always |
-| `IOS_DISTRIBUTION_P12_BASE64` | Package, maintenance `verify-signing` | Always |
-| `IOS_DISTRIBUTION_P12_PASSWORD` | Package, maintenance `verify-signing` | Always |
-| `IOS_PROFILE_BASE64` | Package, maintenance `verify-signing` | Always |
-| `IOS_RECEIPT_TOKEN` | Deploy internal, maintenance, App Store release | Always |
+| `ASC_KEY_ID` | Package, Deploy internal, Reconcile deliveries, App Store jobs | Always |
+| `ASC_ISSUER_ID` | Package, Deploy internal, Reconcile deliveries, App Store jobs | Always |
+| `ASC_PRIVATE_KEY` | Package, Deploy internal, Reconcile deliveries, App Store jobs | Always |
+| `IOS_DISTRIBUTION_P12_BASE64` | Package, Check signing | Always |
+| `IOS_DISTRIBUTION_P12_PASSWORD` | Package, Check signing | Always |
+| `IOS_PROFILE_BASE64` | Package, Check signing | Always |
+| `IOS_RECEIPT_TOKEN` | Deploy internal, Reconcile deliveries, App Store release | Always |
 | `IOS_BUILD_FILES` | Package | When `.github/delivery.json` declares `build_files` |
-| `IOS_EMBEDDED_PROFILES` | Package, maintenance `verify-signing` | When `.github/delivery.json` declares `embedded_targets` |
+| `IOS_EMBEDDED_PROFILES` | Package, Check signing | When `.github/delivery.json` declares `embedded_targets` |
 
 Package and Deploy internal check their keys before they read the ledger or reserve a
 `<commit count>.<attempt>` build number ([Build numbers](pipeline-stages.md#build-numbers)). A missing key, or a build file or extension profile entry that is not
@@ -35,7 +35,7 @@ base64, fails the job with one line that names it, such as
 ## App Store Connect API key
 
 One team API key serves every job that talks to App Store Connect: upload, TestFlight
-group assignment, receipts, maintenance and App Store release. In
+group assignment, receipts, Reconcile deliveries and App Store release. In
 [App Store Connect](https://appstoreconnect.apple.com), open **Users and Access** >
 **Integrations** > **App Store Connect API** > **Team Keys**, and generate a key with the
 **App Manager** role. The page shows the issuer ID above the key list and the key ID in
@@ -70,7 +70,7 @@ gh secret set ASC_PRIVATE_KEY --env ios-delivery < AuthKey_ABC123DEFG.p8
 ## Signing
 
 Package signs the archive with one Apple Distribution identity and an App Store profile
-for each bundle ID. Maintenance `verify-signing` checks the same values without building.
+for each bundle ID. **Check signing** (`verify-signing`) checks the same values without building.
 
 ### `IOS_DISTRIBUTION_P12_BASE64`
 
@@ -114,7 +114,7 @@ the target and the missing capability.
 ### `IOS_RECEIPT_TOKEN`
 
 A fine-grained GitHub token that writes the immutable `deploy/testflight/<version>/<build>`
-receipt tag after an upload, and that maintenance uses to repair receipts. On GitHub, open
+receipt tag after an upload, and that Reconcile deliveries uses to repair receipts. On GitHub, open
 **Settings** > **Developer settings** > **Personal access tokens** > **Fine-grained
 tokens** > **Generate new token**. Choose the app's organization as resource owner,
 **Only select repositories** with just the app repository, and the repository permissions
@@ -171,7 +171,7 @@ base64 < Notification.mobileprovision | tr -d '\n' | gh secret set IOS_NOTIFICAT
 ```
 
 Then compose the object in the caller, and pass the same object as `embedded-profiles` to
-maintenance so `verify-signing` checks it:
+the reconcile composite so **Check signing** checks it:
 
 ```yaml
 IOS_EMBEDDED_PROFILES: >-

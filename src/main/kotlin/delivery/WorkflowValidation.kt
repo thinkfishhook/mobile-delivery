@@ -38,17 +38,17 @@ internal fun workflowProblems(
             "delivery" -> "startRun"
             "release" -> "appStoreRelease"
             "rollout" -> "rolloutControl"
-            "maintenance" ->
+            "reconcile" ->
                 when (inputs.operation) {
                     null,
-                    "sweep" -> "sweep"
+                    "reconcile" -> "sweep"
                     "audit" -> "audit"
                     "app-store-preflight" -> "appStorePreflight"
                     "verify-signing" -> "verifySigning"
                     else -> {
                         problems +=
-                            "caller with: operation must be sweep, audit, app-store-preflight or verify-signing"
-                        "maintenance"
+                            "caller with: operation must be reconcile, audit, app-store-preflight or verify-signing"
+                        "reconcile"
                     }
                 }
             else -> mode

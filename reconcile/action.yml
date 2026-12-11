@@ -1,5 +1,5 @@
-name: Delivery maintenance
-description: Sweep delivery state, audit receipts, inspect App Store readiness or verify signing.
+name: Reconcile deliveries
+description: Reconcile TestFlight with the receipts and ledger, audit every receipt, or check signing and App Store readiness.
 author: Fish Hook
 branding:
   icon: tool
@@ -9,10 +9,10 @@ inputs:
     description: App delivery branch name, such as main or trunk.
     required: true
   dispatch:
-    description: JSON from toJSON(inputs); operation is sweep, audit, app-store-preflight or verify-signing. Scheduled runs always sweep.
+    description: JSON from toJSON(inputs); operation is reconcile, audit, app-store-preflight or verify-signing. Scheduled runs always reconcile.
     default: '{}'
   delivery-enabled:
-    description: IOS_DELIVERY_ENABLED variable, exactly true or false. A disabled sweep makes no changes.
+    description: IOS_DELIVERY_ENABLED variable, exactly true or false. A disabled run makes no changes.
     required: true
   appstore-enabled:
     description: IOS_APPSTORE_ENABLED variable, exactly true or false; diagnostics do not enable releases.
@@ -24,7 +24,7 @@ inputs:
   asc-private-key:
     description: App Store Connect API PEM private key, required except for signing diagnostics.
   receipt-token:
-    description: Repository token with Contents and Workflows read/write; required for enabled sweep and audit.
+    description: Repository token with Contents and Workflows read/write; required for an enabled reconcile or audit.
   distribution-p12:
     description: Base64 distribution certificate P12, required for verify-signing only.
   distribution-p12-password:
@@ -39,13 +39,13 @@ inputs:
     default: ${{ github.token }}
 outputs:
   operation:
-    description: Selected maintenance operation.
+    description: Selected operation.
     value: ${{ steps.summary.outputs.operation }}
   health:
     description: Reported run health or diagnostic step result.
     value: ${{ steps.summary.outputs.health }}
   outcome:
-    description: Delivery findings from the maintenance summary.
+    description: Delivery findings from the run summary.
     value: ${{ steps.summary.outputs.outcome }}
 runs:
   using: composite
@@ -113,9 +113,9 @@ runs:
       if: steps.gate.outputs.run == 'true' && env.DELIVERY_OPERATION != 'verify-signing'
       shell: bash
       run: mobile-delivery installAsc
-    - name: Run sweep
+    - name: Reconcile TestFlight with receipts
       id: sweep
-      if: steps.gate.outputs.run == 'true' && env.DELIVERY_OPERATION == 'sweep'
+      if: steps.gate.outputs.run == 'true' && env.DELIVERY_OPERATION == 'reconcile'
       shell: bash
       env:
         ASC_KEY_ID: ${{ inputs.asc-key-id }}
@@ -125,7 +125,7 @@ runs:
         IOS_RECEIPT_TOKEN: ${{ inputs.receipt-token }}
         ASC_STRICT_AUTH: 'true'
       run: mobile-delivery sweep
-    - name: Run audit
+    - name: Audit every receipt
       id: audit
       if: steps.gate.outputs.run == 'true' && env.DELIVERY_OPERATION == 'audit'
       shell: bash
@@ -137,7 +137,7 @@ runs:
         IOS_RECEIPT_TOKEN: ${{ inputs.receipt-token }}
         ASC_STRICT_AUTH: 'true'
       run: mobile-delivery audit
-    - name: Run app-store-preflight
+    - name: Check App Store readiness
       id: preflight
       if: steps.gate.outputs.run == 'true' && env.DELIVERY_OPERATION == 'app-store-preflight'
       shell: bash
@@ -148,7 +148,7 @@ runs:
         GH_TOKEN: ${{ inputs.github-token }}
         ASC_STRICT_AUTH: 'true'
       run: mobile-delivery appStorePreflight
-    - name: Run verify-signing
+    - name: Check signing
       id: signing
       if: steps.gate.outputs.run == 'true' && env.DELIVERY_OPERATION == 'verify-signing'
       shell: bash
@@ -159,15 +159,15 @@ runs:
         IOS_PROFILE_BASE64: ${{ inputs.provisioning-profile }}
         GH_TOKEN: ${{ inputs.github-token }}
       run: mobile-delivery verifySigning
-    - name: Retain maintenance evidence
+    - name: Retain reconcile evidence
       if: always() && env.DELIVERY_OPERATION != 'verify-signing'
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
       with:
-        name: maintenance-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+        name: reconcile-evidence-${{ github.run_id }}-${{ github.run_attempt }}
         path: build/delivery
         retention-days: 90
         if-no-files-found: warn
-    - name: Summarize maintenance
+    - name: Summarize the run
       id: summary
       if: always() && steps.engine-install.outcome == 'success'
       shell: bash

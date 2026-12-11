@@ -20,7 +20,7 @@ class QuickstartTest {
                 "testflight-deploy",
                 "report-failure",
                 "verify",
-                "maintenance",
+                "reconcile",
                 "app-store-release",
                 "app-store-rollout",
             ),
@@ -97,7 +97,7 @@ class QuickstartTest {
             for ((file, job, mode) in
                 listOf(
                     Triple("testflight", "testflight", "delivery"),
-                    Triple("maintenance", "maintenance", "maintenance"),
+                    Triple("reconcile", "reconcile", "reconcile"),
                     Triple("app-store-release", "release", "release"),
                     Triple("app-store-rollout", "rollout", "rollout"),
                 )) {

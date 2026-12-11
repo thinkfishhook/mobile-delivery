@@ -158,11 +158,9 @@ class CallerChecksTest {
             }
             workflow.writeText(original)
             root
-                .resolve(".github/workflows/maintenance.yml")
+                .resolve(".github/workflows/reconcile.yml")
                 .writeText(
-                    repository
-                        .resolve("examples/xcode/.github/workflows/maintenance.yml")
-                        .readText()
+                    repository.resolve("examples/xcode/.github/workflows/reconcile.yml").readText()
                 )
             val failure = assertFails { CallerChecks().validate(root) }
             assertContains(failure.message.orEmpty(), "one coherent full SHA")

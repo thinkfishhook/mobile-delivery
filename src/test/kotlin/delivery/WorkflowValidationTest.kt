@@ -64,10 +64,10 @@ class WorkflowValidationTest {
         val cases =
             listOf(
                 Triple("delivery", "deliver", asc + signing + "IOS_RECEIPT_TOKEN"),
-                Triple("maintenance", "sweep", asc + "IOS_RECEIPT_TOKEN"),
-                Triple("maintenance", "audit", asc + "IOS_RECEIPT_TOKEN"),
-                Triple("maintenance", "verify-signing", signing),
-                Triple("maintenance", "app-store-preflight", asc),
+                Triple("reconcile", "reconcile", asc + "IOS_RECEIPT_TOKEN"),
+                Triple("reconcile", "audit", asc + "IOS_RECEIPT_TOKEN"),
+                Triple("reconcile", "verify-signing", signing),
+                Triple("reconcile", "app-store-preflight", asc),
                 Triple("release", "promote", asc + "IOS_RECEIPT_TOKEN"),
                 Triple("rollout", "pause", asc),
             )
@@ -131,7 +131,7 @@ class WorkflowValidationTest {
     fun `read only preflight requires Apple credentials but no signing or receipt credential`() {
         val env =
             mapOf(
-                "DELIVERY_VALIDATION_MODE" to "maintenance",
+                "DELIVERY_VALIDATION_MODE" to "reconcile",
                 "DELIVERY_INPUTS" to """{"branch":"main","operation":"app-store-preflight"}""",
                 "DELIVERY_SECRET_PRESENCE" to
                     """{"ASC_KEY_ID":true,"ASC_ISSUER_ID":true,"ASC_PRIVATE_KEY":true}""",

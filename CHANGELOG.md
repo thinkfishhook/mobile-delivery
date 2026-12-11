@@ -46,6 +46,11 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Breaking:** the `maintenance` composite is now `reconcile`, named **Reconcile
+  deliveries**, and its `sweep` operation is `reconcile`. Point callers at
+  `thinkfishhook/mobile-delivery/reconcile@<sha>` and rename `sweep` in dispatch choices.
+  The example callers split the diagnostics into their own **Check signing and App Store
+  readiness** workflow, so **Reconcile deliveries** offers only `reconcile` and `audit`.
 - Every delivery issue reads the same way: a title naming the thing in plain words, then
   **What's wrong**, **Does it matter?**, **What to do** and **How this closes**. Package and
   Deploy internal failure issues fold the run details under **Details**. The bare

@@ -117,7 +117,7 @@ class JobPolicyTest {
                 run(
                     root,
                     permissions = "{ contents: read, actions: write, issues: write }",
-                    mode = "maintenance",
+                    mode = "reconcile",
                 )
             }
         assertContains(failure.message.orEmpty(), "broader than this action needs")
@@ -223,7 +223,7 @@ class JobPolicyTest {
                 run(
                     root,
                     permissions = "{ contents: read, actions: read, issues: write }",
-                    mode = "maintenance",
+                    mode = "reconcile",
                 ),
             )
         }

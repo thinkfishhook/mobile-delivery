@@ -9,7 +9,7 @@ internal fun actionWorkflowRoles(text: String, repository: String): Set<String> 
             "ci" to "ci",
             "testflight-deploy" to "testflight-deploy",
             "testflight" to "testflight",
-            "maintenance" to "maintenance",
+            "reconcile" to "reconcile",
             "app-store-release" to "app-store-release",
             "app-store-rollout" to "app-store-release",
         )
