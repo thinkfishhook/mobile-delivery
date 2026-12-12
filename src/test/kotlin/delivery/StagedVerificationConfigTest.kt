@@ -253,4 +253,50 @@ class StagedVerificationConfigTest {
         assertContains(totals, "build/unit")
         assertContains(totals, "build/ui")
     }
+
+    // CordKeeper's SwiftLint plugin bump failed the Commit stage on a runner: "Plugin
+    // SwiftLintBuildToolPlugin … was disabled because it has changed". Nobody is there to approve
+    // it.
+    @Test
+    fun `xcodebuild stage commands skip plugin and macro approval and other commands are untouched`() {
+        val checks =
+            StageChecks(
+                listOf(
+                    listOf("swift", "scripts/CheckUITestBoundaries.swift"),
+                    listOf("xcodebuild", "test", "-scheme", "App"),
+                    listOf("/usr/bin/xcrun", "xcodebuild", "test", "-skipMacroValidation"),
+                    listOf("bash", "scripts/ui-tests.sh"),
+                ),
+                testReports = emptyList(),
+                quarantine = listOf(QuarantinedTest("AppUITests/LoginTests", "Flaky")),
+            )
+        val skip = listOf("-skipPackagePluginValidation", "-skipMacroValidation")
+        val combined = (checks + StageChecks.NONE).runnable()
+        assertEquals(
+            listOf(
+                listOf(
+                    "swift",
+                    "scripts/CheckUITestBoundaries.swift",
+                    "-skip-testing:AppUITests/LoginTests",
+                ),
+                listOf(
+                    "xcodebuild",
+                    "test",
+                    "-scheme",
+                    "App",
+                    "-skip-testing:AppUITests/LoginTests",
+                ) + skip,
+                listOf(
+                    "/usr/bin/xcrun",
+                    "xcodebuild",
+                    "test",
+                    "-skipMacroValidation",
+                    "-skip-testing:AppUITests/LoginTests",
+                    "-skipPackagePluginValidation",
+                ),
+                listOf("bash", "scripts/ui-tests.sh", "-skip-testing:AppUITests/LoginTests"),
+            ),
+            combined,
+        )
+    }
 }

@@ -444,6 +444,9 @@ class LocalArchiveTest {
                 when {
                     args.take(3) == listOf("asc", "xcode", "archive") -> {
                         val source = call.cwd!!
+                        // A runner has nobody to approve a changed SwiftLint plugin or macro.
+                        assertTrue("--xcodebuild-flag=-skipPackagePluginValidation" in args)
+                        assertTrue("--xcodebuild-flag=-skipMacroValidation" in args)
                         assertNotEquals(f.root, source)
                         assertEquals(
                             sha,

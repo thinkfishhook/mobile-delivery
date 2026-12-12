@@ -262,7 +262,7 @@ class Signing(
                 "generic/platform=iOS",
                 "-derivedDataPath",
                 output.resolve("DerivedData").toString(),
-            )
+            ) + UNATTENDED_XCODEBUILD_FLAGS
         val command =
             listOf(
                 "asc",
