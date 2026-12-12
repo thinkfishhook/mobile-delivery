@@ -22,6 +22,10 @@ class StageRun(
         val checks = config.verification.checks(stage)
         val output = output(stage)
         output.toFile().deleteRecursively()
+        diskSpaceWarning(env["RUNNER_NAME"], freeBytes())?.let {
+            annotate(Annotation("warning", it, stage.title))
+            stepSummary("\n> [!WARNING]\n> $it\n")
+        }
         if (checks.isEmpty()) {
             passed(stage, sha, "No ${stage.title.lowercase()} checks are configured.")
             return
@@ -101,7 +105,7 @@ class StageRun(
 
     private fun failed(stage: PipelineStage, sha: String, error: Exception) {
         val failure = error as? VerificationFailure
-        val headline = stageHeadline(error)
+        val headline = stageHeadline(error, env["RUNNER_NAME"], freeBytes())
         writeStageResult(root, stage, sha, "failed", headline)
         annotate(Annotation("error", headline, stage.title))
         annotateTestFailures(failure?.testFailures.orEmpty())
@@ -133,6 +137,8 @@ class StageRun(
     }
 
     private fun stepSummary(text: String) = appendStepSummary(env, text)
+
+    private fun freeBytes(): Long = root.toFile().usableSpace
 }
 
 internal fun appendStepSummary(env: Map<String, String>, text: String) {
@@ -189,12 +195,23 @@ internal fun summarizeStage(root: Path, env: Map<String, String>, stage: Pipelin
 }
 
 // One line naming what failed: the failing tests when there are any, else the failing command.
-internal fun stageHeadline(error: Throwable): String {
+internal fun stageHeadline(
+    error: Throwable,
+    runner: String? = null,
+    freeBytes: Long? = null,
+): String {
     val failure = error as? VerificationFailure
     val tests = failure?.testFailures.orEmpty().map { shortTestName(it.test) }.distinct()
     val command = failure?.failingCommand
+    val cause =
+        failure
+            ?.takeIf { it.kind == FailureKind.INFRASTRUCTURE }
+            ?.let { infrastructureCause(it.failingCommand?.tail.orEmpty(), it.testFailures) }
     val line =
         when {
+            cause != null ->
+                "Runner ${runner?.let { "$it " }.orEmpty()}needs attention: $cause" +
+                    freeBytes?.let { " (${gigabytes(it)})" }.orEmpty()
             tests.isNotEmpty() ->
                 "${tests.size} failing test${if (tests.size == 1) "" else "s"}: " +
                     tests.take(3).joinToString(", ") +

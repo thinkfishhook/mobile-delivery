@@ -104,6 +104,16 @@ count. A failure prints one `::error title=<Stage>::` headline naming the failin
 command, writes a job summary with **What this blocks**, and keeps logs, test reports,
 `result.json` and `run-summary.json` under `build/pipeline/<stage>` and `build/delivery`.
 
+### Runner problems
+
+Some failures are the Mac's, not the change's: a simulator that could not launch the
+test runner (every failure is a launch error, so no tests ran) or a full disk. The headline
+then reads `Runner <name> needs attention: <cause> (<n> GB free)`, so the 6:30 AM glance
+says to log in to the runner rather than read code. These count as infrastructure failures
+and never open a red-streak incident. Re-run the job once; if it fails the same way, fix the
+runner. Every stage run also warns, as an annotation and in the job summary, when the
+runner has under 20 GB free.
+
 ### Package plugins and macros
 
 Xcode refuses a package build plugin or macro whose fingerprint changed until someone

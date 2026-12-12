@@ -224,8 +224,47 @@ private val verificationDiagnostics =
 
 internal fun classifyVerificationFailure(log: String, failures: List<TestFailure>): FailureKind =
     if (
-        failures.isNotEmpty() ||
-            log.lineSequence().any { line -> verificationDiagnostics.any { it.matches(line) } }
+        infrastructureCause(log, failures) == null &&
+            (failures.isNotEmpty() ||
+                log.lineSequence().any { line -> verificationDiagnostics.any { it.matches(line) } })
     )
         FailureKind.VALIDATION
     else FailureKind.INFRASTRUCTURE
+
+// Signs that the Mac, not the change, stopped the run. These need someone to look at the runner,
+// so they are reported apart from failing tests and never open a red-streak incident.
+private val diskFull =
+    listOf(
+        "No space left on device",
+        "not enough disk space",
+        "There is not enough space",
+        "ENOSPC",
+    )
+private val runnerLaunch =
+    listOf(
+        "Failed to install or launch the test runner",
+        "Simulator device failed to launch",
+        "Application failed preflight checks",
+        "Failed to establish communication with the test runner",
+        "Test runner never began executing tests",
+    )
+
+internal fun infrastructureCause(log: String, failures: List<TestFailure>): String? =
+    when {
+        (failures.map { it.message } + log).any { text -> diskFull.any { it in text } } ->
+            "the Mac ran out of disk space"
+        failures.isNotEmpty() &&
+            failures.all { failure -> runnerLaunch.any { it in failure.message } } ->
+            "the simulator could not launch the test runner, so no tests ran"
+        else -> null
+    }
+
+private const val LOW_DISK_BYTES = 20L shl 30
+
+internal fun gigabytes(bytes: Long) = "${bytes shr 30} GB free"
+
+// Shown on every stage run so a filling disk is noticed before builds start failing.
+internal fun diskSpaceWarning(runner: String?, freeBytes: Long): String? =
+    if (freeBytes >= LOW_DISK_BYTES) null
+    else
+        "Runner ${runner?.let { "$it " }.orEmpty()}has ${freeBytes shr 30} GB free; builds and simulators fail below a few GB. Clear DerivedData, old simulators and archives."
