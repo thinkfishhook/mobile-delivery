@@ -124,6 +124,7 @@ class StagedVerificationConfigTest {
             putJsonObject("acceptance") {
                 putJsonArray("commands") { addJsonArray { add("ui") } }
                 putJsonArray("test_reports") { add("build/ui") }
+                putJsonArray("xcodebuild_wrappers") { add("ui") }
                 putJsonArray("quarantine") { tests.forEach { add(it) } }
             }
         }
@@ -256,47 +257,110 @@ class StagedVerificationConfigTest {
 
     // CordKeeper's SwiftLint plugin bump failed the Commit stage on a runner: "Plugin
     // SwiftLintBuildToolPlugin … was disabled because it has changed". Nobody is there to approve
-    // it.
+    // it. Quarantine's -skip-testing would break CordKeeper's Swift lint tools, which read their
+    // arguments as paths, so both go only to xcodebuild and to the scripts declared to wrap it.
     @Test
-    fun `xcodebuild stage commands skip plugin and macro approval and other commands are untouched`() {
+    fun `only xcodebuild commands and declared wrappers get quarantine and unattended flags`() {
         val checks =
             StageChecks(
                 listOf(
                     listOf("swift", "scripts/CheckUITestBoundaries.swift"),
                     listOf("xcodebuild", "test", "-scheme", "App"),
                     listOf("/usr/bin/xcrun", "xcodebuild", "test", "-skipMacroValidation"),
-                    listOf("bash", "scripts/ui-tests.sh"),
+                    listOf("env", "SIMULATOR=iPhone", "xcodebuild", "test"),
+                    listOf(
+                        "env",
+                        "OUT=build/unit",
+                        "bash",
+                        "./scripts/ui-tests.sh",
+                        "-only-testing:AppUITests",
+                    ),
+                    listOf("bash", "scripts/check-settings.sh"),
                 ),
                 testReports = emptyList(),
                 quarantine = listOf(QuarantinedTest("AppUITests/LoginTests", "Flaky")),
+                xcodebuildWrappers = listOf("scripts/ui-tests.sh"),
             )
-        val skip = listOf("-skipPackagePluginValidation", "-skipMacroValidation")
+        val skipTesting = "-skip-testing:AppUITests/LoginTests"
+        val unattended = listOf("-skipPackagePluginValidation", "-skipMacroValidation")
         val combined = (checks + StageChecks.NONE).runnable()
         assertEquals(
             listOf(
-                listOf(
-                    "swift",
-                    "scripts/CheckUITestBoundaries.swift",
-                    "-skip-testing:AppUITests/LoginTests",
-                ),
-                listOf(
-                    "xcodebuild",
-                    "test",
-                    "-scheme",
-                    "App",
-                    "-skip-testing:AppUITests/LoginTests",
-                ) + skip,
+                listOf("swift", "scripts/CheckUITestBoundaries.swift"),
+                listOf("xcodebuild", "test", "-scheme", "App", skipTesting) + unattended,
                 listOf(
                     "/usr/bin/xcrun",
                     "xcodebuild",
                     "test",
                     "-skipMacroValidation",
-                    "-skip-testing:AppUITests/LoginTests",
+                    skipTesting,
                     "-skipPackagePluginValidation",
                 ),
-                listOf("bash", "scripts/ui-tests.sh", "-skip-testing:AppUITests/LoginTests"),
+                listOf("env", "SIMULATOR=iPhone", "xcodebuild", "test", skipTesting) + unattended,
+                listOf(
+                    "env",
+                    "OUT=build/unit",
+                    "bash",
+                    "./scripts/ui-tests.sh",
+                    "-only-testing:AppUITests",
+                    skipTesting,
+                ) + unattended,
+                listOf("bash", "scripts/check-settings.sh"),
             ),
             combined,
+        )
+    }
+
+    @Test
+    fun `a quarantine needs an xcodebuild command or declared wrapper and every wrapper is used`() {
+        fun acceptance(commands: List<String>, wrappers: List<String>) = buildJsonObject {
+            putJsonObject("stages") {
+                put("commit", stage("unit", "build/unit"))
+                putJsonObject("acceptance") {
+                    putJsonArray("commands") { addJsonArray { commands.forEach { add(it) } } }
+                    putJsonArray("test_reports") { add("build/ui") }
+                    putJsonArray("xcodebuild_wrappers") { wrappers.forEach { add(it) } }
+                    putJsonArray("quarantine") {
+                        addJsonObject {
+                            put("test", "AppUITests/LoginTests")
+                            put("reason", "Flaky")
+                        }
+                    }
+                }
+            }
+        }
+        val refused =
+            mapOf(
+                acceptance(listOf("bash", "scripts/ui.sh"), emptyList()) to
+                    "verification.stages.acceptance.quarantine skips tests only in xcodebuild commands; list each script that passes its arguments on to xcodebuild in verification.stages.acceptance.xcodebuild_wrappers",
+                acceptance(listOf("xcodebuild", "test"), listOf("scripts/ui.sh")) to
+                    "verification.stages.acceptance.xcodebuild_wrappers[0] scripts/ui.sh is not run by any of the stage's commands",
+                acceptance(listOf("xcodebuild", "test"), listOf("/tmp/ui.sh")) to
+                    "verification.stages.acceptance.xcodebuild_wrappers[0] must be a path inside the repository",
+            )
+        for ((verification, problem) in refused) {
+            val failure = assertFails { DeliveryConfig.parse(withVerification(verification)) }
+            assertContains(failure.message.orEmpty(), ".github/delivery.json: $problem")
+        }
+        val wrapped =
+            DeliveryConfig.parse(
+                    withVerification(
+                        acceptance(listOf("bash", "scripts/ui.sh"), listOf("scripts/ui.sh"))
+                    )
+                )
+                .verification
+                .checks(PipelineStage.ACCEPTANCE)
+        assertEquals(
+            listOf(
+                listOf(
+                    "bash",
+                    "scripts/ui.sh",
+                    "-skip-testing:AppUITests/LoginTests",
+                    "-skipPackagePluginValidation",
+                    "-skipMacroValidation",
+                )
+            ),
+            wrapped.runnable(),
         )
     }
 }

@@ -65,16 +65,23 @@ data class StageChecks(
     @SerialName("test_reports") val testReports: List<String>,
     // Extra directories kept with the run's evidence.
     val evidence: List<String> = emptyList(),
-    // Tests this stage leaves out, each with the reason. Every command gets one
-    // `-skip-testing:<test>` argument per entry, so the commands must pass extra arguments on to
-    // `xcodebuild test`. The headline counts them, so a quarantine is never silent.
+    // Tests this stage leaves out, each with the reason. Each command that runs `xcodebuild`, or
+    // a script in `xcodebuild_wrappers`, gets one `-skip-testing:<test>` argument per entry. The
+    // headline counts them, so a quarantine is never silent.
     @EncodeDefault(EncodeDefault.Mode.NEVER) val quarantine: List<QuarantinedTest> = emptyList(),
+    // Scripts or tools that pass their extra arguments on to `xcodebuild`, by repository path. A
+    // command that runs one gets the quarantine and unattended flags a plain `xcodebuild` gets.
+    @SerialName("xcodebuild_wrappers")
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val xcodebuildWrappers: List<String> = emptyList(),
 ) {
     fun isEmpty() = commands.isEmpty() && testReports.isEmpty() && evidence.isEmpty()
 
-    // The commands as they run, with this stage's quarantine applied.
+    // The commands as they run: only xcodebuild and its wrappers get this stage's quarantine and
+    // the unattended flags; other tools, such as lint scripts, run exactly as written.
     fun runnable(): List<List<String>> = commands.map { command ->
-        unattendedXcodebuild(command + quarantine.map { "-skip-testing:${it.test}" })
+        if (!passesToXcodebuild(command, xcodebuildWrappers)) command
+        else withUnattendedFlags(command + quarantine.map { "-skip-testing:${it.test}" })
     }
 
     // Stages combine with each one's quarantine applied to its own commands only.
@@ -278,8 +285,18 @@ fun resource(name: String): String =
 internal val UNATTENDED_XCODEBUILD_FLAGS =
     listOf("-skipPackagePluginValidation", "-skipMacroValidation")
 
-internal fun unattendedXcodebuild(command: List<String>): List<String> {
-    val tool = command.indexOfFirst { it.substringAfterLast('/') != "xcrun" }
-    if (command.getOrNull(tool)?.substringAfterLast('/') != "xcodebuild") return command
-    return command + UNATTENDED_XCODEBUILD_FLAGS.filter { it !in command }
-}
+internal fun withUnattendedFlags(command: List<String>): List<String> =
+    command + UNATTENDED_XCODEBUILD_FLAGS.filter { it !in command }
+
+// The program a command runs, past `env` with its settings and `xcrun`.
+private fun program(command: List<String>): String? =
+    command
+        .dropWhile {
+            it.substringAfterLast('/') in setOf("env", "xcrun") ||
+                Regex("[A-Za-z_][A-Za-z0-9_]*=.*").matches(it)
+        }
+        .firstOrNull()
+        ?.substringAfterLast('/')
+
+internal fun passesToXcodebuild(command: List<String>, wrappers: List<String>): Boolean =
+    program(command) == "xcodebuild" || command.any { it.removePrefix("./") in wrappers }

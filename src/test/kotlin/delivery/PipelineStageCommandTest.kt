@@ -288,6 +288,10 @@ class PipelineStageCommandTest {
                                                     ("acceptance" to
                                                         JsonObject(
                                                             acceptance +
+                                                                ("xcodebuild_wrappers" to
+                                                                    buildJsonArray {
+                                                                        add("ui-tests")
+                                                                    }) +
                                                                 ("quarantine" to
                                                                     buildJsonArray {
                                                                         addJsonObject {
@@ -335,6 +339,8 @@ class PipelineStageCommandTest {
                     "build/ui",
                     "-skip-testing:AppUITests/LoginTests/testSignIn",
                     "-skip-testing:AppUITests/WidgetTests",
+                    "-skipPackagePluginValidation",
+                    "-skipMacroValidation",
                 ),
                 fixture.commands.calls.single { it.args.first() == "ui-tests" }.args,
             )
