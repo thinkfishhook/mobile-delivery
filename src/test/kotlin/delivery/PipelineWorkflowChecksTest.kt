@@ -7,9 +7,9 @@ import org.junit.Test
 
 class PipelineWorkflowChecksTest {
     private val repository = Path.of(System.getProperty("delivery.root"))
-    private val original = repository.resolve(".github/workflows/pipeline.yml").readText()
+    private val original = repository.resolve(".github/workflows/common-workflow.yml").readText()
 
-    private fun checked(text: String, file: String = "pipeline.yml") = temp { root ->
+    private fun checked(text: String, file: String = "common-workflow.yml") = temp { root ->
         for (action in
             listOf(
                 "verify",
@@ -144,7 +144,7 @@ class PipelineWorkflowChecksTest {
         }
         rejects("before") {
             it.replaceFirst(
-                "      - name: Check out the shared pipeline at the called commit\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          repository: \${{ job.workflow_repository }}\n          ref: \${{ job.workflow_sha }}\n          path: .mobile-delivery\n          persist-credentials: false\n",
+                "      - name: Check out the Common Workflow at the called commit\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          repository: \${{ job.workflow_repository }}\n          ref: \${{ job.workflow_sha }}\n          path: .mobile-delivery\n          persist-credentials: false\n",
                 "",
             )
         }

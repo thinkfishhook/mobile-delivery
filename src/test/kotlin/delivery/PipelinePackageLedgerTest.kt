@@ -10,7 +10,7 @@ import org.junit.Test
 class PipelinePackageLedgerTest {
     private fun candidate(attempt: Int = 1, run: String = "123") =
         preparationRequest(run = run)
-            .copy(producer = PackageProducer(".github/workflows/pipeline.yml", run, attempt))
+            .copy(producer = PackageProducer(".github/workflows/common-workflow.yml", run, attempt))
 
     private class Harness(root: java.nio.file.Path, numbering: BuildNumbering? = null) {
         val world = World(root)
@@ -54,7 +54,7 @@ class PipelinePackageLedgerTest {
             assertTrue(harness.world.builds.verified.isEmpty())
             assertEquals(listOf(candidate().sha), harness.world.builds.archived)
             assertEquals(
-                ".github/workflows/pipeline.yml",
+                ".github/workflows/common-workflow.yml",
                 result.record.preparation.request.producer.workflow,
             )
             // Legacy CI without its verification receipt still cannot prepare.

@@ -1,4 +1,4 @@
-# Pipeline stages
+# Common Workflow
 
 A change becomes a release through named stages. Each stage is a job, and the job name is
 the stage name, so a red box says which gate stopped the commit.
@@ -16,7 +16,7 @@ packaged, so no build number is reserved for a commit that a newer push supersed
 
 ## Vocabulary
 
-The [glossary](glossary.md) defines every word the Pipeline's messages use. This table maps
+The [glossary](glossary.md) defines every word the Common Workflow's messages use. This table maps
 the stage names to each store.
 
 | Term | Meaning | Apple today | Google Play (future adapter) |
@@ -25,7 +25,7 @@ the stage names to each store.
 | Signoff | A successful `signoff` commit status recording that the Commit stage passed locally on that exact commit | Same | Same |
 | Commit stage | Fast checks that gate integration | Same | Same |
 | Acceptance stage | Slow checks on the integration tip that gate promotion | Same | Same |
-| Package | One signed, sealed build of a verified commit | IPA artifact from the Pipeline's Package job or `ci.yml` | AAB |
+| Package | One signed, sealed build of a verified commit | IPA artifact from the Common Workflow's Package job or `ci.yml` | AAB |
 | Candidate | A commit that passed every stage and may be promoted | — | — |
 | Audience | Who can install a package | TestFlight internal group, then App Store | Internal, closed, open testing, production tracks |
 | Promotion | Moving a Candidate's package to a wider Audience | App Store submission | Track promotion |
@@ -37,7 +37,7 @@ the stage names to each store.
 
 Split `verification` in `.github/delivery.json` into stages. Each stage has `commands`,
 `test_reports` and optional `evidence`, with the same rules as the flat list. Give each
-stage its own report paths. See the [pipeline example](../examples/pipeline/.github/delivery.json).
+stage its own report paths. See the [Common Workflow example](../examples/common-workflow/.github/delivery.json).
 
 ```json
 "verification": {
@@ -103,7 +103,7 @@ In Actions the Commit stage follows one rule: a commit with a successful `signof
 passes on the `light-runner` in seconds; any other commit, such as a Dependabot update, a
 push that skipped hooks or a GitHub rebase, runs the Commit stage on the configured runner.
 
-Sign off before the event that runs the Pipeline. Pushing a topic branch with no open pull
+Sign off before the event that runs the Common Workflow. Pushing a topic branch with no open pull
 request does not run it. Two models coexist, chosen per change:
 
 - **Model A, direct push.** Push the commit to a topic branch, run `signoff`, then
@@ -122,7 +122,7 @@ Both models work under two rulesets on `main` and these repository settings: reb
 merging only, auto-merge allowed, and head branches deleted after merge.
 
 - **History.** Block deletion and force pushes, and require linear history. No bypass.
-- **Commit stage.** Require the `Pipeline / Commit stage` check from GitHub Actions. Let
+- **Commit stage.** Require the `Common Workflow / Commit stage` check from GitHub Actions. Let
   the repository admin role bypass it always, so a Model A fast-forward lands without it.
   The push then runs the stage, which a signed-off commit passes in seconds.
 
@@ -132,18 +132,18 @@ would wait for a signoff nobody runs. Without that rule an admin can push an uns
 commit. Its Commit stage then runs in Actions on `runner`, and a failure stops Package for
 that commit, but `main` stays red until a fix lands.
 
-## Call the shared Pipeline
+## Call the Common Workflow
 
 Apps call the shared workflow with one pinned line. Upgrading every app is one pin bump,
 grouped with the other mobile-delivery actions by Dependabot. See the
-[example caller](../examples/pipeline/.github/workflows/pipeline.yml).
+[example caller](../examples/common-workflow/.github/workflows/common-workflow.yml).
 
 ```yaml
 jobs:
-  pipeline:
-    name: Pipeline
+  common-workflow:
+    name: Common Workflow
     permissions: { contents: write, actions: read, checks: read, issues: write, statuses: read }
-    uses: thinkfishhook/mobile-delivery/.github/workflows/pipeline.yml@FULL_RELEASE_SHA
+    uses: thinkfishhook/mobile-delivery/.github/workflows/common-workflow.yml@FULL_RELEASE_SHA
     with:
       branch: main
       runner: '"macos-26"'
@@ -159,9 +159,9 @@ values: a label, a list of labels, or a `{"group": …, "labels": […]}` object
 `light-runner`, default `"ubuntu-latest"`, runs the jobs that run no app checks: Signoff, a
 signed-off Commit stage and the two reporters. Set it to self-hosted labels to keep every job
 off GitHub-hosted runners; it then queues behind the app's checks on a busy runner. The jobs
-render as `Pipeline / Signoff`, `Pipeline / Commit stage`,
-`Pipeline / Acceptance stage`, `Pipeline / Package` and `Pipeline / Deploy internal`.
-Require `Pipeline / Commit stage` for merges. The shared jobs check out this repository at
+render as `Common Workflow / Signoff`, `Common Workflow / Commit stage`,
+`Common Workflow / Acceptance stage`, `Common Workflow / Package` and `Common Workflow / Deploy internal`.
+Require `Common Workflow / Commit stage` for merges. The shared jobs check out this repository at
 the called commit with `job.workflow_sha`, which needs runner v2.334.0 or newer.
 
 On a self-hosted runner, Acceptance and Package end by removing the workspace's `build`
@@ -181,7 +181,7 @@ named secrets. Pass each secret by its own name; `secrets: inherit` is refused.
 `build-files` and `embedded-profiles` become the optional `IOS_BUILD_FILES` and
 `IOS_EMBEDDED_PROFILES` secrets, with the same JSON. Apps that declare `build_environment`
 values keep `ci.yml` and `testflight-deploy.yml`: stage commands would need those values,
-and the stage jobs take no secrets. `callerChecks` refuses such a Pipeline caller.
+and the stage jobs take no secrets. `callerChecks` refuses such a Common Workflow caller.
 
 The Acceptance stage runs only for pushes to `branch`, after the Commit stage passes. Its
 concurrency is newest wins: one run and one pending run per branch, and a newer push
@@ -235,13 +235,13 @@ reserves, signs and seals the package exactly as `ci.yml` does and retains it fo
 
 Package numbers every build `<commit count>.<attempt>`: the Candidate's
 `git rev-list --count` and its submission attempt for that commit, starting at 1. Commit
-`e1fca49` of an app with 536 commits becomes build `536.1`. A new Pipeline run of the same
+`e1fca49` of an app with 536 commits becomes build `536.1`. A new Common Workflow run of the same
 commit takes `536.2`; **Re-run failed jobs** reuses the sealed `536.1`. No app option
 changes this. Package stops with an owner action, before it reads or reserves anything,
 when `.github/delivery.json` sets `build_numbering` to anything other than `commit_count`,
 and fails when the checkout is shallow or when an existing build of the marketing version
 already sorts above `<count>.1`, naming that build. Earlier three-component builds such as
-`198.1.4` sort below `536.1`, so an app moving to the Pipeline needs no new version.
+`198.1.4` sort below `536.1`, so an app moving to the Common Workflow needs no new version.
 
 `Deploy internal` needs Package. It uploads only the package this run sealed, found in the
 ledger by this run's identity, re-checks that the commit is still the branch tip right
@@ -263,32 +263,32 @@ reads the same commit.
 ## Move an app from ci.yml and testflight-deploy.yml
 
 1. Wait until no `ci.yml` or `testflight-deploy.yml` run is queued or in progress.
-2. In one pull request, add the [Pipeline caller](../examples/pipeline/.github/workflows/pipeline.yml),
+2. In one pull request, add the [Common Workflow caller](../examples/common-workflow/.github/workflows/common-workflow.yml),
    split `verification` into stages and delete `ci.yml`. Two producers on the same push
    would run the UI tests twice and reserve two build numbers. Delete
    `testflight-deploy.yml` too, or keep it unchanged only for manual branch deployments:
    without a `Continuous Integration` workflow its `workflow_run` trigger never fires.
-3. Pin every mobile-delivery action and the Pipeline to the same full SHA, then run
+3. Pin every mobile-delivery action and the Common Workflow to the same full SHA, then run
    `mobile-delivery callerChecks`. Keep `reconcile.yml`, `app-store-release.yml` and
    `app-store-rollout.yml`; they need no change.
 4. Merge with `IOS_DELIVERY_ENABLED=false` first if you want to watch the stages, then set it
    to `true`. The next trunk push shows Commit stage, Acceptance stage, Package and Deploy
    internal in one run.
 
-The preparation ledger is shared. Pipeline packages are recorded under the caller workflow,
-such as `.github/workflows/pipeline.yml`, next to earlier `ci.yml` records, and are always
+The preparation ledger is shared. Common Workflow packages are recorded under the caller workflow,
+such as `.github/workflows/common-workflow.yml`, next to earlier `ci.yml` records, and are always
 numbered `<count>.<attempt>` ([Build numbers](#build-numbers)). Remove `build_numbering`
 from `.github/delivery.json` unless it says `commit_count`.
-Reconcile deliveries repairs receipts and reports queued Pipeline runs the same way.
+Reconcile deliveries repairs receipts and reports queued Common Workflow runs the same way.
 
 ## Validated on a real app
 
-On 2026-12-09 Drippy ran the Pipeline on three self-hosted Apple silicon Macs with runner
+On 2026-12-09 Drippy ran the Common Workflow, then named the Pipeline, on three self-hosted Apple silicon Macs with runner
 2.338.2, every job included, with `light-runner` set to the same labels:
 
 - Each job ran on a self-hosted runner, rendered under the names above and checked out
   this repository at the called commit. The run's `path` was the caller's
-  `.github/workflows/pipeline.yml`. No job met a 403 with the caller permissions above.
+  `.github/workflows/common-workflow.yml`. No job met a 403 with the caller permissions above.
 - A signed-off commit passed its Commit stage on the signoff check in seconds, both as a
   Model A fast-forward and as a Model B pull request that auto-merged with rebase. An
   unsigned push, a pull request updated by rebase and the rebased commits a Model B merge
@@ -311,7 +311,7 @@ reporter for Deploy internal. A UI test that hangs in teardown holds the Accepta
 until `acceptance-timeout-minutes`, 180 by default; the job then ends cancelled without
 naming the test, so set the timeout near the suite's real duration.
 
-## Not yet in the Pipeline
+## Not yet in the Common Workflow
 
 - **Stage failure incidents.** Package and Deploy internal file incident issues. A red
   Commit or Acceptance stage on the integration branch shows in the run and its summary but

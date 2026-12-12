@@ -1,5 +1,5 @@
 name: Package
-description: Prove this Pipeline run's Commit stage and Acceptance stage passed on the pushed commit, then reserve, sign and seal one package without uploading. Used only by the shared Pipeline's Package job, which checks out the caller with full history.
+description: Prove this Common Workflow run's Commit stage and Acceptance stage passed on the pushed commit, then reserve, sign and seal one package without uploading. Used only by the Common Workflow's Package job, which checks out the caller with full history.
 inputs:
   branch:
     description: Integration branch; only its tip is packaged and delivered.

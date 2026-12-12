@@ -50,9 +50,9 @@ class CallerChecks {
                                 )
                                 .matchEntire(workflow)
                         ) {
-                            "${path.name}: pin the shared workflow to a full immutable SHA"
+                            "${path.name}: pin the Common Workflow to a full immutable SHA"
                         }
-                    require(match.groupValues[1] == "pipeline") {
+                    require(match.groupValues[1] == "common-workflow") {
                         "${path.name}: unknown shared workflow ${match.groupValues[1]}"
                     }
                     pins += match.groupValues[2]
@@ -167,7 +167,7 @@ internal val pipelineCallerPermissions =
 private val requiredPipelineSecrets =
     pipelineSecrets.keys - setOf("IOS_BUILD_FILES", "IOS_EMBEDDED_PROFILES")
 
-// A shared Pipeline caller: named secrets only, the switch from the repository variable, no
+// A Common Workflow caller: named secrets only, the switch from the repository variable, no
 // credential choice (the ios-delivery environment holds them) and pushes only from integration
 // branches, so receipt tags and untrusted pull_request_target code never run it.
 internal fun validatePipelineCaller(
@@ -178,11 +178,11 @@ internal fun validatePipelineCaller(
     buildEnvironment: List<String> = emptyList(),
 ) {
     val caller = "$file job $name"
-    require(job["name"] == "Pipeline") {
-        "$caller: name the caller job Pipeline so its jobs read Pipeline / Commit stage"
+    require(job["name"] == "Common Workflow") {
+        "$caller: name the caller job Common Workflow so its jobs read Common Workflow / Commit stage"
     }
     require(buildEnvironment.isEmpty()) {
-        "$caller: the Pipeline passes no secrets to stage commands; apps that declare build_environment keep their existing CI and deploy workflows"
+        "$caller: the Common Workflow passes no secrets to stage commands; apps that declare build_environment keep their existing CI and deploy workflows"
     }
     val effective =
         if (job.containsKey("permissions")) job["permissions"] else document["permissions"]
@@ -198,14 +198,14 @@ internal fun validatePipelineCaller(
             }
         }
     require("pull_request_target" !in triggers) {
-        "$caller: run the Pipeline on pull_request, never pull_request_target"
+        "$caller: run the Common Workflow on pull_request, never pull_request_target"
     }
     val inputs = (job["with"] as? Map<*, *>).orEmpty()
     val branch = inputs["branch"]?.toString()
     val push = triggers["push"] as? Map<*, *>
     val branches = (push?.get("branches") as? List<*>).orEmpty()
     require("push" !in triggers || (branches.isNotEmpty() && push?.get("tags") == null)) {
-        "$caller: filter Pipeline pushes to integration branches so receipt tags cannot run it"
+        "$caller: filter Common Workflow pushes to integration branches so receipt tags cannot run it"
     }
     require(!branch.isNullOrBlank() && ("push" !in triggers || branch in branches)) {
         "$caller: with: branch must name the integration branch the push trigger filters"
@@ -221,19 +221,19 @@ internal fun validatePipelineCaller(
         "$caller: with: delivery-enabled must be \${{ vars.IOS_DELIVERY_ENABLED }}, or 'false' for stages only"
     }
     require(inputs.keys.all { it in pipelineInputs }) {
-        "$caller: with: the Pipeline takes only ${pipelineInputs}; Fish Hook apps keep delivery credentials in the ios-delivery environment, so remove ${inputs.keys.filter { it !in pipelineInputs }}"
+        "$caller: with: the Common Workflow takes only ${pipelineInputs}; Fish Hook apps keep delivery credentials in the ios-delivery environment, so remove ${inputs.keys.filter { it !in pipelineInputs }}"
     }
     val secrets = job["secrets"]
     require(secrets != "inherit") {
         "$caller: pass the named delivery secrets, never secrets: inherit"
     }
     require(secrets != null || switch == "false") {
-        "$caller: pass the named delivery secrets the Pipeline declares, or set delivery-enabled: 'false'"
+        "$caller: pass the named delivery secrets the Common Workflow declares, or set delivery-enabled: 'false'"
     }
     val named = (secrets as? Map<*, *>).orEmpty()
     require(secrets == null || secrets is Map<*, *>) { "$caller: secrets must map named secrets" }
     require(named.keys.all { it in pipelineSecrets.keys }) {
-        "$caller: the Pipeline declares only the secrets ${pipelineSecrets.keys}"
+        "$caller: the Common Workflow declares only the secrets ${pipelineSecrets.keys}"
     }
     require(secrets == null || requiredPipelineSecrets.all { named[it] == "\${{ secrets.$it }}" }) {
         "$caller: bind each delivery secret by its own name, such as ASC_KEY_ID: \${{ secrets.ASC_KEY_ID }}"
@@ -270,16 +270,16 @@ private fun isRunsOn(value: String): Boolean {
 internal fun validatePipelineRun(root: Path, env: Map<String, String>) {
     val file =
         requireNotNull(workflowFile(env["GITHUB_WORKFLOW_REF"])) {
-            "The Pipeline requires GITHUB_WORKFLOW_REF naming the app's caller workflow"
+            "The Common Workflow requires GITHUB_WORKFLOW_REF naming the app's caller workflow"
         }
     val document = workflowDocument(root.resolve(".github/workflows/$file").readText())
     val callers =
         yamlMapping(document["jobs"]).filter { (_, value) ->
-            Regex("[\\w.-]+/[\\w.-]+/\\.github/workflows/pipeline\\.ya?ml@[a-f0-9]{40}")
+            Regex("[\\w.-]+/[\\w.-]+/\\.github/workflows/common-workflow\\.ya?ml@[a-f0-9]{40}")
                 .matches(yamlMapping(value)["uses"].toString())
         }
     require(callers.size == 1) {
-        ".github/workflows/$file: call the shared Pipeline from exactly one SHA-pinned job"
+        ".github/workflows/$file: call the Common Workflow from exactly one SHA-pinned job"
     }
     val (name, value) = callers.entries.single()
     val job = yamlMapping(value)

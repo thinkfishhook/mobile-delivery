@@ -3,7 +3,7 @@ package delivery
 import java.nio.file.Path
 import kotlin.io.path.*
 
-// Stage composites run inside the shared Pipeline workflow. The job checks out the caller; the
+// Stage composites run inside the Common Workflow workflow. The job checks out the caller; the
 // composite owns engine installation, the ordered stage phases, evidence and the summary step.
 internal class StageCompositeChecks {
     private val phases =

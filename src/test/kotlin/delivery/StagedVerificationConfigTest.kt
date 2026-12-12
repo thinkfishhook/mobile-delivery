@@ -63,7 +63,7 @@ class StagedVerificationConfigTest {
         val verification =
             DeliveryConfig.parse(
                     java.nio.file.Path.of(System.getProperty("delivery.root"))
-                        .resolve("examples/pipeline/.github/delivery.json")
+                        .resolve("examples/common-workflow/.github/delivery.json")
                         .readText()
                 )
                 .verification

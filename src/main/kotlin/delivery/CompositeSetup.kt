@@ -34,7 +34,7 @@ internal fun configureComposite(env: Map<String, String>, root: Path = Path.of("
         )
         return
     }
-    // Stage composites run inside the shared Pipeline workflow, where GITHUB_WORKFLOW_REF names the
+    // Stage composites run inside the Common Workflow workflow, where GITHUB_WORKFLOW_REF names the
     // app's caller while GITHUB_JOB names the shared job; the workflow's checks own their policy.
     if (name in setOf("commit-stage", "acceptance-stage", "signoff-check")) {
         writeEnvironment(
@@ -51,7 +51,7 @@ internal fun configureComposite(env: Map<String, String>, root: Path = Path.of("
         }
         return
     }
-    // Package and Deploy internal run in the shared Pipeline after its stages. The workflow's
+    // Package and Deploy internal run in the Common Workflow after its stages. The workflow's
     // checks
     // own their job policy; the app's caller is re-checked here, and the engine re-checks the
     // switch, event, branch tip and stage proof.

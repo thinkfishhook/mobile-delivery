@@ -1,21 +1,23 @@
-name: Check signing and App Store readiness
+name: Reconcile deliveries
 on:
+  schedule:
+    - cron: '23 * * * *' # CHANGE ME: reconciliation cadence
   workflow_dispatch:
     inputs:
       operation:
-        description: Check the signing credentials, or App Store release readiness
+        description: Reconcile TestFlight with the receipts, or also audit every receipt
         type: choice
-        options: [verify-signing, app-store-preflight]
-        default: verify-signing
+        options: [reconcile, audit]
+        default: reconcile
 jobs:
-  check:
+  reconcile:
     runs-on: macos-26 # CHANGE ME: hosted macOS or your self-hosted labels
     timeout-minutes: 30
     environment: { name: ios-delivery, deployment: false }
     concurrency: { group: ios-delivery, queue: max, cancel-in-progress: false }
     permissions: { contents: read, actions: read, issues: write }
     steps:
-      - uses: thinkfishhook/mobile-delivery/reconcile@0000000000000000000000000000000000000000 # CHANGE ME: same pin as pipeline.yml
+      - uses: thinkfishhook/mobile-delivery/reconcile@0000000000000000000000000000000000000000 # CHANGE ME: same pin as common-workflow.yml
         with:
           branch: main # CHANGE ME: same delivery branch
           dispatch: ${{ toJSON(inputs) }}

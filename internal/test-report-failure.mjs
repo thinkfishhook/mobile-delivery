@@ -152,10 +152,10 @@ test('owner classification added after ordinary failure preserves triage and a m
 
 test('pipeline package and deploy jobs are found under the caller job name and reported from the push itself', async () => {
   const pkg = fixture({ role: 'package' });
-  pkg.jobs[0].name = 'Pipeline / Package';
-  pkg.jobs.push({ id: 2, name: 'Pipeline / Commit stage', conclusion: 'success', steps: [] });
+  pkg.jobs[0].name = 'Common Workflow / Package';
+  pkg.jobs.push({ id: 2, name: 'Common Workflow / Commit stage', conclusion: 'success', steps: [] });
   pkg.options.operationJob = 'Package';
-  pkg.run.path = '.github/workflows/pipeline.yml';
+  pkg.run.path = '.github/workflows/common-workflow.yml';
   assert.equal((await reportDelivery(pkg.options)).outcome, 'recorded');
   assert.equal(pkg.issues[0].title, 'Package failed on trunk');
   assert.match(pkg.issues[0].body, /\*\*What's wrong:\*\* Package failed on trunk at [0-9a-f]{12}, in /);
@@ -164,9 +164,9 @@ test('pipeline package and deploy jobs are found under the caller job name and r
   assert.match(pkg.issues[0].body, /\*\*How this closes:\*\* When Package passes for the newest commit on trunk\./);
   assert.match(pkg.issues[0].body, /<details><summary>Details<\/summary>/);
   const deploy = fixture({ role: 'deploy' });
-  deploy.jobs[0].name = 'Pipeline / Deploy internal';
+  deploy.jobs[0].name = 'Common Workflow / Deploy internal';
   deploy.options.operationJob = 'Deploy internal';
-  deploy.run.path = '.github/workflows/pipeline.yml';
+  deploy.run.path = '.github/workflows/common-workflow.yml';
   await reportDelivery(deploy.options);
   assert.match(deploy.issues[0].body, new RegExp(`at ${sha}`));
   assert.match(deploy.issues[0].body, /Mode: pipeline; deploy/);
@@ -175,7 +175,7 @@ test('pipeline package and deploy jobs are found under the caller job name and r
   await reportDelivery(deploy.options);
   assert.equal(deploy.issues[0].state, 'closed');
   const ambiguous = fixture({ role: 'package' });
-  ambiguous.jobs[0].name = 'Pipeline / Package';
+  ambiguous.jobs[0].name = 'Common Workflow / Package';
   ambiguous.jobs.push({ id: 3, name: 'Other / Package', conclusion: 'failure', steps: [] });
   ambiguous.options.operationJob = 'Package';
   await assert.rejects(reportDelivery(ambiguous.options), /exactly one/);
@@ -186,9 +186,9 @@ test('pipeline package and deploy jobs are found under the caller job name and r
 
 test('an owner action names its fix as the next step and asks the owner', async () => {
   const f = fixture({ role: 'package' });
-  f.jobs[0].name = 'Pipeline / Package';
+  f.jobs[0].name = 'Common Workflow / Package';
   f.options.operationJob = 'Package';
-  f.run.path = '.github/workflows/pipeline.yml';
+  f.run.path = '.github/workflows/common-workflow.yml';
   f.annotations.push({ annotation_level: 'failure', title: 'Package', message: 'Owner action: `ios-delivery` environment is missing `ASC_KEY_ID`.' });
   f.annotations.push({ annotation_level: 'notice', title: 'mobile-delivery-next', message: 'Add `ASC_KEY_ID` to the `ios-delivery` environment, then use Re-run failed jobs. The stages do not run again.' });
   await reportDelivery(f.options);

@@ -44,7 +44,8 @@ class SplitDelivery(
         )
     }
 
-    // Legacy CI proves verification with the receipt its own verify phase wrote. The Pipeline's
+    // Legacy CI proves verification with the receipt its own verify phase wrote. The Common
+    // Workflow's
     // Package job passes `verified`, which checks this run's stage jobs; both run before any
     // number is reserved.
     fun prepare(
@@ -75,7 +76,7 @@ class SplitDelivery(
                     .map { it.version }
                     .toSet(),
             )
-        // The shared Pipeline proves its Candidate in-run (`verified`) and always numbers it
+        // The Common Workflow proves its Candidate in-run (`verified`) and always numbers it
         // `<commit count>.<attempt>`; the legacy split flow keeps its configured numbering.
         val pipeline = verified != null
         val useCommitCount =

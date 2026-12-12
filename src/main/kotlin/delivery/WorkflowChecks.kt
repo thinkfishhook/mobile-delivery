@@ -14,7 +14,7 @@ class WorkflowChecks {
             val file = path.fileName.toString()
             val doc = workflowDocument(path.readText())
             require(doc["env"] == null) { "$file: credentials belong to steps" }
-            // The shared Pipeline runs stage composites from its own checkout at the called commit.
+            // The Common Workflow runs stage composites from its own checkout at the called commit.
             val pipeline = isPipelineWorkflow(doc)
             if (pipeline) validatePipelineWorkflow(doc, file)
             yamlMapping(doc["jobs"]).forEach { (name, value) ->

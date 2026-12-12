@@ -13,8 +13,8 @@ default environment-scoped setup.
 1. Review and copy the appropriate `.github` overlay into the app repository.
    Use [quickstart](examples/quickstart/.github) for marked templates, or start with
    the complete [Xcode](examples/xcode/.github) or [Kotlin Multiplatform](examples/kmp/.github)
-   examples. The [Pipeline example](examples/pipeline/.github) runs the stages, Package and
-   TestFlight deployment as one shared workflow; see [pipeline stages](docs/pipeline-stages.md).
+   examples. The [Common Workflow example](examples/common-workflow/.github) runs the stages, Package and
+   TestFlight deployment as one shared workflow; see [the Common Workflow](docs/common-workflow.md).
    The [legacy overlay](examples/legacy/.github) is for existing all-in-one callers.
    Merge existing workflows and Dependabot rules you still need.
 2. Replace the app identifiers, baseline commit, branch and runner choices, Xcode
@@ -92,8 +92,8 @@ With public release enabled, preflight and promotion skip internal-only builds.
 An earlier eligible build can still be selected. To prepare a new public candidate,
 omit the setting or set it to `false` before building.
 
-The shared Pipeline always numbers builds `<commit count>.<attempt>`; see
-[Build numbers](docs/pipeline-stages.md#build-numbers). For the split `ci.yml` flow, apps
+The Common Workflow always numbers builds `<commit count>.<attempt>`; see
+[Build numbers](docs/common-workflow.md#build-numbers). For the split `ci.yml` flow, apps
 that use commit-count build numbers can set `"build_numbering": "commit_count"` in
 `.github/delivery.json`. CI reserves `<source commit count>.<attempt>` for the verified
 commit. The same ledger allocates manual builds from the three-component sequence and
@@ -211,8 +211,8 @@ remove it from review in App Store Connect or dispatch a rollout pause.
 ## More
 
 - [Glossary: what every word in the messages and issues means](docs/glossary.md)
-- [Run pipeline stages and sign off commits](docs/pipeline-stages.md)
-- [Move an app to the shared Pipeline](docs/pipeline-stages.md#move-an-app-from-ciyml-and-testflight-deployyml)
+- [Run stages and sign off commits](docs/common-workflow.md)
+- [Move an app to the Common Workflow](docs/common-workflow.md#move-an-app-from-ciyml-and-testflight-deployyml)
 - [Build a signed IPA locally with an existing keychain identity](docs/local-archive.md)
 - [Upgrade from all-in-one delivery](docs/upgrade-v1.1.md)
 - [Install the local pre-push review hook](docs/local-risk-review.md)

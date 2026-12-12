@@ -50,7 +50,7 @@ class PipelineDeliveryCommandTest {
                         put("head_sha", "a".repeat(40))
                         put("event", "push")
                         put("head_branch", "trunk")
-                        put("path", ".github/workflows/pipeline.yml")
+                        put("path", ".github/workflows/common-workflow.yml")
                         putJsonObject("head_repository") { put("full_name", "owner/repo") }
                     }
                 "actions/runs/777/attempts/1/jobs" ->
@@ -58,7 +58,7 @@ class PipelineDeliveryCommandTest {
                         putJsonArray("jobs") {
                             jobs.forEach { (name, conclusion) ->
                                 addJsonObject {
-                                    put("name", "Pipeline / $name")
+                                    put("name", "Common Workflow / $name")
                                     put("conclusion", conclusion)
                                     put("head_sha", "a".repeat(40))
                                 }
@@ -93,7 +93,7 @@ class PipelineDeliveryCommandTest {
                 "GITHUB_SHA" to sha,
                 "GITHUB_REPOSITORY" to "owner/repo",
                 "GITHUB_WORKFLOW_REF" to
-                    "owner/repo/.github/workflows/pipeline.yml@refs/heads/trunk",
+                    "owner/repo/.github/workflows/common-workflow.yml@refs/heads/trunk",
                 "GITHUB_RUN_ID" to "777",
                 "GITHUB_RUN_ATTEMPT" to "1",
                 "GITHUB_OUTPUT" to root.resolve("output").toString(),
@@ -213,7 +213,7 @@ class PipelineDeliveryCommandTest {
             result.summary,
             "✗ Package: `ios-delivery` environment is missing `ASC_KEY_ID` and `IOS_PROFILE_BASE64`.",
         )
-        assertContains(result.summary, "docs/pipeline-stages.md#credentials")
+        assertContains(result.summary, "docs/common-workflow.md#credentials")
         for (value in listOf("SYNTHETICKEY", "synthetic-private-key", "c3ludGhldGlj")) assertFalse(
             value in result.output + result.summary,
             "printed a value",
@@ -237,7 +237,7 @@ class PipelineDeliveryCommandTest {
             val result = run(root, remote, "package", "prepare")
             assertIs<OwnerAction>(result.error)
             assertEquals(
-                "::error title=Package::Owner action: `.github/delivery.json` sets `build_numbering` to `reservation_sequence`, but the Pipeline numbers every build `<commit count>.<attempt>`. Remove `build_numbering`.",
+                "::error title=Package::Owner action: `.github/delivery.json` sets `build_numbering` to `reservation_sequence`, but the Common Workflow numbers every build `<commit count>.<attempt>`. Remove `build_numbering`.",
                 result.errors.first(),
             )
             assertTrue(remote.reads.isEmpty(), "nothing read: ${remote.reads}")
@@ -476,9 +476,9 @@ class PipelineDeliveryCommandTest {
             }
             val example =
                 Path.of(System.getProperty("delivery.root"))
-                    .resolve("examples/pipeline/.github/workflows/pipeline.yml")
+                    .resolve("examples/common-workflow/.github/workflows/common-workflow.yml")
             example.copyTo(
-                root.resolve(".github/workflows").createDirectories().resolve("pipeline.yml")
+                root.resolve(".github/workflows").createDirectories().resolve("common-workflow.yml")
             )
             for (action in listOf("package", "deploy-internal")) {
                 val environment = root.resolve("$action-env").createFile()
@@ -490,7 +490,7 @@ class PipelineDeliveryCommandTest {
                         "GITHUB_ENV" to environment.toString(),
                         "GITHUB_OUTPUT" to root.resolve("$action-output").createFile().toString(),
                         "GITHUB_WORKFLOW_REF" to
-                            "owner/app/.github/workflows/pipeline.yml@refs/heads/main",
+                            "owner/app/.github/workflows/common-workflow.yml@refs/heads/main",
                         "DELIVERY_ACTION_BRANCH" to "main",
                         "IOS_DELIVERY_ENABLED" to "true",
                     ),
@@ -514,7 +514,7 @@ class PipelineDeliveryCommandTest {
                         "GITHUB_ENV" to root.resolve("rejected-env").createFile().toString(),
                         "GITHUB_OUTPUT" to root.resolve("rejected-output").createFile().toString(),
                         "GITHUB_WORKFLOW_REF" to
-                            "owner/app/.github/workflows/pipeline.yml@refs/heads/main",
+                            "owner/app/.github/workflows/common-workflow.yml@refs/heads/main",
                         "DELIVERY_ACTION_BRANCH" to "release",
                         "IOS_DELIVERY_ENABLED" to "true",
                     ),

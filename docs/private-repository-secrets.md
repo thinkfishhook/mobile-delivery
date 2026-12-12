@@ -48,7 +48,7 @@ actual branch throughout, including the action's `with.branch` and reporter's
    job. Do not use `pull_request_target` to run app code. Run `mobile-delivery
    callerChecks` from the app root to check the installed callers.
 
-The [shared Pipeline](pipeline-stages.md#credentials) does not use repository secrets:
+The [Common Workflow](common-workflow.md#credentials) does not use repository secrets:
 its Package and Deploy internal jobs always read the `ios-delivery` environment, which
 needs a plan with environments for private repositories. Reconcile deliveries, release and rollout
 callers keep the steps above.

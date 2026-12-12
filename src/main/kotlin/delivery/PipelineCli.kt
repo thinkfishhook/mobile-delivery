@@ -150,7 +150,7 @@ internal object PipelineCli {
 
     private class Package : CoreNoOpCliktCommand(name = "package") {
         override fun help(context: Context) =
-            "Sign and seal one package of a Candidate in the shared Pipeline."
+            "Sign and seal one package of a Candidate in the Common Workflow."
     }
 
     private class PackagePrepareCommand(private val engine: Engine) :
