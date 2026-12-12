@@ -266,8 +266,9 @@ reads the same commit.
 2. In one pull request, add the [Common Workflow caller](../examples/common-workflow/.github/workflows/common-workflow.yml),
    split `verification` into stages and delete `ci.yml`. Two producers on the same push
    would run the UI tests twice and reserve two build numbers. Delete
-   `testflight-deploy.yml` too, or keep it unchanged only for manual branch deployments:
-   without a `Continuous Integration` workflow its `workflow_run` trigger never fires.
+   `testflight-deploy.yml` too, or keep it for manual branch deployments: remove its
+   `workflow_run` trigger, the job `if:` that reads it and the `ci-workflow` input, and
+   keep the name `TestFlight Deploy`.
 3. Pin every mobile-delivery action and the Common Workflow to the same full SHA, then run
    `mobile-delivery callerChecks`. Keep `reconcile.yml`, `app-store-release.yml` and
    `app-store-rollout.yml`; they need no change.

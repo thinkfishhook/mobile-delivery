@@ -46,6 +46,8 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `TestFlight Deploy` may be manual-only, with no `workflow_run` trigger, beside the Common
+  Workflow. Its caller errors now say what to change.
 - The shared Pipeline is now the **Common Workflow**, since what apps share is one GitHub
   Actions workflow. Callers use `.github/workflows/common-workflow.yml@<sha>` and name the
   job `Common Workflow`, so checks read `Common Workflow / Commit stage`. The example moved
