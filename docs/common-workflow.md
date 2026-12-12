@@ -80,6 +80,13 @@ the test is not needed and still fails the gate if the test runs.
 The same engine command runs on a Mac and in Actions. Flags work locally; the composites
 pass the same options through environment variables.
 
+To run it on a Mac, download `mobile-delivery-<version>.zip` from the release your app
+pins, unzip it somewhere stable and put its `bin` on your `PATH`. It needs Java 21 and, for
+`signoff`, an authenticated `gh`. A stage uses the Xcode named by `xcode` in
+`.github/delivery.json`: if your default Xcode is another version, it uses a matching
+install under `/Applications`, such as `Xcode_26.6.app`, and stops naming the installed
+versions when there is none.
+
 ```sh
 mobile-delivery stage commit              # HEAD, in a clean temporary worktree
 mobile-delivery stage acceptance --sha <commit>

@@ -129,6 +129,90 @@ class PipelineStageCommandTest {
             assertTrue(root.resolve("build/pipeline/commit/tests.json").exists())
         }
 
+    // CordKeeper pins Xcode 26.6; the developer's default Xcode was 27.2, and the local Commit
+    // stage
+    // stopped with "found Xcode 27.2" although Actions picks the matching install itself.
+    private fun xcodes(dir: Path, default: String, versions: Map<String, String>): StageApp {
+        val apps = dir.resolve("Applications")
+        versions.keys.forEach { apps.resolve(it).resolve("Contents/Developer").createDirectories() }
+        return StageApp().also { app ->
+            val respond = app.commands.respond
+            app.commands.respond = { call ->
+                if (call.args == listOf("xcodebuild", "-version")) {
+                    val selected = call.env["DEVELOPER_DIR"]
+                    val name =
+                        versions.keys.firstOrNull { selected == "$apps/$it/Contents/Developer" }
+                    CommandResult(0, "Xcode ${name?.let(versions::getValue) ?: default}", "")
+                } else respond!!(call)
+            }
+        }
+    }
+
+    @Test
+    fun `a local stage uses the installed Xcode delivery json names when it is not the default`() =
+        temp { dir ->
+            val root = dir.resolve("app").createDirectories()
+            app(root)
+            val staged = DeliveryConfig.load(root, emptyMap())
+            val fixture =
+                xcodes(
+                    dir,
+                    "27.2",
+                    mapOf("Xcode.app" to "27.2", "Xcode_${staged.xcode}.app" to staged.xcode),
+                )
+            val (out, error) =
+                captured {
+                    StageRun(
+                            root,
+                            staged,
+                            fixture.commands,
+                            emptyMap(),
+                            dir.resolve("Applications"),
+                        )
+                        .run(PipelineStage.COMMIT, subject)
+                }
+            assertNull(error, out)
+            val matching =
+                "${dir.resolve("Applications/Xcode_${staged.xcode}.app/Contents/Developer")}"
+            assertContains(out, "Using Xcode ${staged.xcode} at $matching")
+            assertTrue(
+                fixture.commands.calls
+                    .filter { it.args.first() == "unit-tests" }
+                    .all { it.env["DEVELOPER_DIR"] == matching }
+            )
+        }
+
+    @Test
+    fun `a local stage without the configured Xcode says what is installed and how to fix it`() =
+        temp { dir ->
+            val root = dir.resolve("app").createDirectories()
+            app(root)
+            val staged = DeliveryConfig.load(root, emptyMap())
+            val fixture = xcodes(dir, "27.2", mapOf("Xcode.app" to "27.2"))
+            val (out, error) =
+                captured {
+                    StageRun(
+                            root,
+                            staged,
+                            fixture.commands,
+                            emptyMap(),
+                            dir.resolve("Applications"),
+                        )
+                        .run(PipelineStage.COMMIT, subject)
+                }
+            assertNotNull(error, out)
+            assertContains(
+                out,
+                "::error title=Commit stage::Xcode ${staged.xcode} from .github/delivery.json is not installed on this Mac",
+            )
+            assertContains(
+                error!!.message.orEmpty(),
+                "- Xcode 27.2: ${dir.resolve("Applications/Xcode.app/Contents/Developer")}",
+            )
+            assertContains(out, "or change `xcode` in .github/delivery.json")
+            assertTrue(fixture.ran.isEmpty())
+        }
+
     // Each local signoff left a DerivedData folder for its deleted snapshot behind.
     @Test
     fun `a local stage removes the DerivedData its finished snapshot left`() = temp { dir ->
