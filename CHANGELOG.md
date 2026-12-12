@@ -8,9 +8,11 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 ### Added
 
 - A stage's `quarantine` lists tests to leave out, each with a reason. The engine adds one
-  `-skip-testing` argument per test to the stage's commands, the headline counts them and the
-  job summary lists each with its reason. It replaces skipping a test in two places: an
-  `XCTSkip` in the test and a `-skip-testing` argument in the command.
+  `-skip-testing` argument per test to the stage's commands that run `xcodebuild`, or a script
+  listed in the stage's `xcodebuild_wrappers`; other tools, such as lint scripts, run as
+  written. The headline counts quarantined tests and the job summary lists each with its
+  reason. It replaces skipping a test in two places: an `XCTSkip` in the test and a
+  `-skip-testing` argument in the command.
 - `docs/credentials.md` documents every `ios-delivery` key: what it is, which job reads
   it, where to get it and the `gh secret set` command that stores it. A test fails when the
   Common Workflow or its example binds a secret the page does not cover.
@@ -49,7 +51,8 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 - Package's archive and every stage command that runs `xcodebuild` directly skip Xcode's
   package plugin and macro approval (`-skipPackagePluginValidation -skipMacroValidation`).
   CordKeeper's Commit stage failed on a runner after a SwiftLint plugin update, waiting for
-  an approval nobody could give. Scripts that wrap `xcodebuild` pass the flags themselves.
+  an approval nobody could give. Scripts listed in a stage's `xcodebuild_wrappers` get them
+  too.
 - A local `stage` or `signoff` uses the installed Xcode that `.github/delivery.json` names
   when the Mac's default Xcode is another version, as Actions does. Without one it says
   which versions are installed and how to fix it, instead of `Expected Xcode 26.6; found

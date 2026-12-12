@@ -75,6 +75,33 @@ private fun stageProblems(checks: JsonObject, path: String): List<String> = buil
     }
     addAll(repositoryPathProblems(checks["test_reports"], "$path.test_reports"))
     addAll(repositoryPathProblems(checks["evidence"], "$path.evidence"))
+    addAll(repositoryPathProblems(checks["xcodebuild_wrappers"], "$path.xcodebuild_wrappers"))
+    val commands =
+        (checks["commands"] as? JsonArray).orEmpty().map { command ->
+            (command as? JsonArray).orEmpty().mapNotNull {
+                (it as? JsonPrimitive)?.takeIf { it.isString }?.content
+            }
+        }
+    val wrappers =
+        (checks["xcodebuild_wrappers"] as? JsonArray).orEmpty().map {
+            (it as? JsonPrimitive)?.takeIf { it.isString }?.content
+        }
+    wrappers.forEachIndexed { index, wrapper ->
+        if (
+            wrapper != null &&
+                commands.none { command -> command.any { it.removePrefix("./") == wrapper } }
+        )
+            add(
+                "$path.xcodebuild_wrappers[$index] $wrapper is not run by any of the stage's commands"
+            )
+    }
+    if (
+        (checks["quarantine"] as? JsonArray).orEmpty().isNotEmpty() &&
+            commands.none { passesToXcodebuild(it, wrappers.filterNotNull()) }
+    )
+        add(
+            "$path.quarantine skips tests only in xcodebuild commands; list each script that passes its arguments on to xcodebuild in $path.xcodebuild_wrappers"
+        )
     val seen = mutableSetOf<String>()
     (checks["quarantine"] as? JsonArray)?.forEachIndexed { index, entry ->
         val item = entry as? JsonObject ?: return@forEachIndexed

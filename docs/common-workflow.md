@@ -62,14 +62,19 @@ is fixed, list it under the stage's `quarantine` with the reason, as `Target/Cla
 "acceptance": {
   "commands": [["bash", "scripts/acceptance.sh", "-resultBundlePath", "build/tests/UITests.xcresult"]],
   "test_reports": ["build/tests/UITests.xcresult"],
+  "xcodebuild_wrappers": ["scripts/acceptance.sh"],
   "quarantine": [
     { "test": "AppUITests/LoginTests/testSignIn", "reason": "Emulator timeout, run 48623770745" }
   ]
 }
 ```
 
-Each of the stage's commands gets one `-skip-testing:<test>` argument per entry, so a script
-must pass extra arguments on to `xcodebuild test`. The test does not run, so nothing is
+Each stage command that runs `xcodebuild` (also through `env` or `xcrun`) gets one
+`-skip-testing:<test>` argument per entry. A script or Swift tool that runs `xcodebuild`
+itself gets them only when the stage lists its path under `xcodebuild_wrappers`, and it must
+pass its extra arguments on to `xcodebuild test`. Every other command, such as a lint
+script, runs exactly as written. A quarantine in a stage with no `xcodebuild` command or
+wrapper is refused, so it can never quietly do nothing. The test does not run, so nothing is
 skipped and the gate stays strict for every other test. The stage headline counts the
 quarantine (`1 command passed; 36 tests passed; 15 quarantined.`) and the job summary lists
 each test with its reason. Remove an entry once its test passes again. An `XCTSkip` inside
@@ -103,9 +108,10 @@ command, writes a job summary with **What this blocks**, and keeps logs, test re
 
 Xcode refuses a package build plugin or macro whose fingerprint changed until someone
 approves it on that Mac, as after a SwiftLint plugin update. Runners have nobody to approve
-it, so Package's archive and every stage command that runs `xcodebuild` directly (or as
-`xcrun xcodebuild`) get `-skipPackagePluginValidation -skipMacroValidation`. A stage command
-that runs `xcodebuild` from a script does not: pass both flags inside the script.
+it, so Package's archive and every stage command that runs `xcodebuild` (also through
+`env` or `xcrun`) get `-skipPackagePluginValidation -skipMacroValidation`. So does a script
+or Swift tool listed in the stage's `xcodebuild_wrappers`, which passes them on. Another
+script that runs `xcodebuild` must pass both flags itself.
 `Package.resolved` still pins each package's exact version; review a bump in its commit.
 
 ## Signoff is local CI
