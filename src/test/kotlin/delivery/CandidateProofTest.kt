@@ -9,14 +9,14 @@ class CandidateProofTest {
     private val configuration = configurationDigest(config)
     private val request =
         preparationRequest(sha = sha, run = "777")
-            .copy(producer = PackageProducer(".github/workflows/pipeline.yml", "777", 2))
+            .copy(producer = PackageProducer(".github/workflows/common-workflow.yml", "777", 2))
 
     private fun run(
         sha: String = this.sha,
         attempt: Int = 2,
         event: String = "push",
         branch: String = "trunk",
-        path: String = ".github/workflows/pipeline.yml",
+        path: String = ".github/workflows/common-workflow.yml",
         repository: String = "owner/repo",
     ) = buildJsonObject {
         put("id", 777)
@@ -37,9 +37,9 @@ class CandidateProofTest {
 
     private val passed =
         listOf(
-            job("Pipeline / Signoff"),
-            job("Pipeline / Commit stage"),
-            job("Pipeline / Acceptance stage"),
+            job("Common Workflow / Signoff"),
+            job("Common Workflow / Commit stage"),
+            job("Common Workflow / Acceptance stage"),
         )
 
     private fun proof(run: JsonObject = run(), attempts: Map<Int, List<JsonObject>>) =
@@ -113,7 +113,10 @@ class CandidateProofTest {
 
     @Test
     fun `a rerun of only the package job finds the stages in an earlier attempt`() {
-        proof(attempts = mapOf(1 to passed, 2 to listOf(job("Pipeline / Package", "failure"))))
+        proof(
+                attempts =
+                    mapOf(1 to passed, 2 to listOf(job("Common Workflow / Package", "failure")))
+            )
             .require(request, "trunk", configuration, digests())
     }
 
@@ -122,7 +125,7 @@ class CandidateProofTest {
         val attempts =
             mapOf(
                 1 to passed,
-                2 to listOf(job("Pipeline / Acceptance stage", "failure")),
+                2 to listOf(job("Common Workflow / Acceptance stage", "failure")),
             )
         refuses("Acceptance stage") {
             proof(attempts = attempts).require(request, "trunk", configuration, digests())
@@ -138,7 +141,9 @@ class CandidateProofTest {
         refuses("Commit stage") {
             proof(
                     attempts =
-                        mapOf(2 to listOf(job("Pipeline / Commit stage", "cancelled")) + passed)
+                        mapOf(
+                            2 to listOf(job("Common Workflow / Commit stage", "cancelled")) + passed
+                        )
                 )
                 .require(request, "trunk", configuration, digests())
         }
@@ -148,8 +153,8 @@ class CandidateProofTest {
                         mapOf(
                             2 to
                                 listOf(
-                                    job("Pipeline / Commit stage", sha = "b".repeat(40)),
-                                    job("Pipeline / Acceptance stage"),
+                                    job("Common Workflow / Commit stage", sha = "b".repeat(40)),
+                                    job("Common Workflow / Acceptance stage"),
                                 )
                         )
                 )

@@ -32,7 +32,7 @@ private val pipelineReporters =
         "report-deploy" to ("deploy" to "deploy"),
     )
 
-// Named secrets the Pipeline declares. Only Package and Deploy internal reference them.
+// Named secrets the Common Workflow declares. Only Package and Deploy internal reference them.
 internal val pipelineSecrets =
     linkedMapOf(
         "ASC_KEY_ID" to setOf("package", "deploy"),
@@ -121,7 +121,7 @@ internal fun isPipelineWorkflow(document: Map<*, *>): Boolean {
         }
 }
 
-// The shared Pipeline: stage jobs named for the stage, the signoff fallback rule, newest-wins
+// The Common Workflow: stage jobs named for the stage, the signoff fallback rule, newest-wins
 // acceptance on integration pushes, read-only permissions and composites from the called commit.
 internal fun validatePipelineWorkflow(document: Map<*, *>, file: String) {
     require(document["permissions"] == emptyMap<Any, Any>()) {
@@ -132,7 +132,7 @@ internal fun validatePipelineWorkflow(document: Map<*, *>, file: String) {
         "$file: declare exactly the named delivery secrets ${pipelineSecrets.keys}"
     }
     require((call["secrets"] as Map<*, *>).values.all { yamlMapping(it)["required"] == false }) {
-        "$file: delivery secrets are optional so a disabled Pipeline needs none"
+        "$file: delivery secrets are optional so a disabled Common Workflow needs none"
     }
     val inputs = yamlMapping(call["inputs"]).keys
     require(inputs == pipelineInputs) {
@@ -248,7 +248,7 @@ private fun validatePipelineReporter(
         "$location: serialize reporters with mobile-delivery-reporting, queue: max, cancel-in-progress: false"
     }
     val steps = workflowSteps(job)
-    require(steps.size == 2) { "$location: check out the shared pipeline, then report" }
+    require(steps.size == 2) { "$location: check out the Common Workflow, then report" }
     validateStageSteps(file, id, "report-failure", steps)
     require(
         steps.last()["with"] ==
@@ -326,7 +326,7 @@ private fun validateStageSteps(
             with?.get("path") == PIPELINE_CHECKOUT
     }
     require(tool in 0 until stage) {
-        "$location: check out the shared pipeline into $PIPELINE_CHECKOUT before its stage composite"
+        "$location: check out the Common Workflow into $PIPELINE_CHECKOUT before its stage composite"
     }
     require(
         yamlMapping(steps[tool]["with"]) ==
@@ -349,7 +349,7 @@ private fun validateStageSteps(
                 yamlMapping(steps[app]["with"]) ==
                     mapOf("fetch-depth" to 0, "persist-credentials" to false)
         ) {
-            "$location: check out the app with full history before the shared pipeline"
+            "$location: check out the app with full history before the Common Workflow"
         }
     }
 }

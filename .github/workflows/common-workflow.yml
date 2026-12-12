@@ -1,6 +1,6 @@
-name: Pipeline
+name: Common Workflow
 # Shared stage and delivery jobs for app repositories. Apps call this file with one SHA-pinned
-# `uses:` line and own the triggers, secrets and switches; see docs/pipeline-stages.md. Jobs check
+# `uses:` line and own the triggers, secrets and switches; see docs/common-workflow.md. Jobs check
 # out this repository at the called commit so the composites always match the pinned workflow.
 # Only Package and Deploy internal receive secrets, and only for a Candidate on an integration push.
 on:
@@ -84,7 +84,7 @@ jobs:
     outputs:
       signed-off: ${{ steps.signoff.outputs.signed-off }}
     steps:
-      - name: Check out the shared pipeline at the called commit
+      - name: Check out the Common Workflow at the called commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
@@ -112,7 +112,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check out the shared pipeline at the called commit
+      - name: Check out the Common Workflow at the called commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
@@ -141,7 +141,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check out the shared pipeline at the called commit
+      - name: Check out the Common Workflow at the called commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
@@ -174,7 +174,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check out the shared pipeline at the called commit
+      - name: Check out the Common Workflow at the called commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
@@ -213,7 +213,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check out the shared pipeline at the called commit
+      - name: Check out the Common Workflow at the called commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
@@ -239,7 +239,7 @@ jobs:
     permissions: { contents: read, actions: read, checks: read, issues: write }
     concurrency: { group: mobile-delivery-reporting, queue: max, cancel-in-progress: false }
     steps:
-      - name: Check out the shared pipeline at the called commit
+      - name: Check out the Common Workflow at the called commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
@@ -261,7 +261,7 @@ jobs:
     permissions: { contents: read, actions: read, checks: read, issues: write }
     concurrency: { group: mobile-delivery-reporting, queue: max, cancel-in-progress: false }
     steps:
-      - name: Check out the shared pipeline at the called commit
+      - name: Check out the Common Workflow at the called commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}

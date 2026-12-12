@@ -31,7 +31,8 @@ class SplitTool(
     private val artifacts by lazy { GitHubBuildArtifacts(github, env.getValue("GITHUB_RUN_ID")) }
     private val packages by lazy { PreparedPackages(artifacts, config, commands, env) }
 
-    // The Pipeline reports an owner problem in its headline first, then the owner annotation.
+    // The Common Workflow reports an owner problem in its headline first, then the owner
+    // annotation.
     internal var onReceiptCredentialProblem: (CredentialProblem) -> Unit = { problem ->
         annotate(Annotation("error", problem.secret, "mobile-delivery-owner"))
         annotate(Annotation("warning", problem.message!!))
@@ -141,7 +142,7 @@ class SplitTool(
         }
     }
 
-    // The shared Pipeline's Package job: the same preparation as CI, proven by this run's stage
+    // The Common Workflow's Package job: the same preparation as CI, proven by this run's stage
     // jobs instead of a same-job verification receipt.
     internal fun prepareCandidate(
         request: PreparationRequest,
@@ -157,7 +158,7 @@ class SplitTool(
         return prepared(service(source).prepare(request, root, verified), request)
     }
 
-    // The shared Pipeline's Deploy internal job: upload this run's sealed package, exactly as an
+    // The Common Workflow's Deploy internal job: upload this run's sealed package, exactly as an
     // automatic deployment does. Null means the commit stopped being the tip before upload.
     internal fun deployCandidate(request: PreparationRequest, branch: String): Receipt? =
         publish(request, branch, GitSource(root, config, commands, branch), automatic = true)?.first

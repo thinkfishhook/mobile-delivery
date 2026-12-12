@@ -1,6 +1,6 @@
 package delivery
 
-// A job of the shared Pipeline as the owner reads it: its name, and what its failure blocks.
+// A job of the Common Workflow as the owner reads it: its name, and what its failure blocks.
 interface PipelineJob {
     val key: String
     val title: String
@@ -9,7 +9,8 @@ interface PipelineJob {
         get() = "$title stopped before its checks reported a result; see the failed step"
 }
 
-// Pipeline vocabulary: a Change becomes a Candidate only after every stage passes on its exact
+// Common Workflow vocabulary: a Change becomes a Candidate only after every stage passes on its
+// exact
 // commit. The Commit stage gates integration; the Acceptance stage gates promotion.
 enum class PipelineStage(
     override val key: String,

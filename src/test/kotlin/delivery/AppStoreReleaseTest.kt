@@ -239,7 +239,8 @@ class AppStoreReleaseTest {
                 "405.2",
                 preparationRequest(sha = "b".repeat(40), run = "124").let {
                     it.copy(
-                        producer = it.producer.copy(workflow = ".github/workflows/pipeline.yml")
+                        producer =
+                            it.producer.copy(workflow = ".github/workflows/common-workflow.yml")
                     )
                 },
             )

@@ -3,7 +3,7 @@ package delivery
 import java.nio.file.Path
 import kotlin.io.path.*
 
-// Package and Deploy internal run inside the shared Pipeline after its stages. The job checks out
+// Package and Deploy internal run inside the Common Workflow after its stages. The job checks out
 // the caller; the composite owns engine installation, its ordered phases, the sealed package,
 // bounded evidence and the summary step. Credentials reach only the phase that uses them.
 internal class DeliveryCompositeChecks {

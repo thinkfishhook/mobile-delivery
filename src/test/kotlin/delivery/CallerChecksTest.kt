@@ -87,13 +87,13 @@ class CallerChecksTest {
 
     private fun pipelineExample(root: Path): Path {
         val repository = Path.of(System.getProperty("delivery.root"))
-        val example = repository.resolve("examples/pipeline/.github")
+        val example = repository.resolve("examples/common-workflow/.github")
         val workflows = root.resolve(".github/workflows").createDirectories()
         example.resolve("delivery.json").copyTo(root.resolve(".github/delivery.json"), true)
         example.resolve("workflows").listDirectoryEntries("*.yml").forEach {
             it.copyTo(workflows.resolve(it.name), true)
         }
-        return workflows.resolve("pipeline.yml")
+        return workflows.resolve("common-workflow.yml")
     }
 
     @Test
@@ -103,14 +103,14 @@ class CallerChecksTest {
             val workflow = pipelineExample(root)
             val original = workflow.readText()
             CallerChecks().validate(root)
-            val pin = Regex("pipeline\\.yml@([a-f0-9]{40})").find(original)!!.groupValues[1]
+            val pin = Regex("common-workflow\\.yml@([a-f0-9]{40})").find(original)!!.groupValues[1]
             val permissions =
                 "permissions: { contents: write, actions: read, checks: read, issues: write, statuses: read }"
             for ((change, problem) in
                 listOf(
-                    original.replace("pipeline.yml@$pin", "pipeline.yml@v1") to
+                    original.replace("common-workflow.yml@$pin", "common-workflow.yml@v1") to
                         "full immutable SHA",
-                    original.replace("pipeline.yml@$pin", "release.yml@$pin") to
+                    original.replace("common-workflow.yml@$pin", "release.yml@$pin") to
                         "unknown shared workflow",
                     original.replace("    secrets:\n", "    secrets: inherit\n    other:\n") to
                         "secrets: inherit",
@@ -127,8 +127,8 @@ class CallerChecksTest {
                         permissions,
                         permissions.replace("actions: read", "actions: write"),
                     ) to "permissions",
-                    original.replace("    name: Pipeline\n", "    name: Delivery\n") to
-                        "name the caller job Pipeline",
+                    original.replace("    name: Common Workflow\n", "    name: Delivery\n") to
+                        "name the caller job Common Workflow",
                     original.replace(
                         "delivery-enabled: \${{ vars.IOS_DELIVERY_ENABLED }}",
                         "delivery-enabled: true",
@@ -208,7 +208,8 @@ class CallerChecksTest {
         pipelineExample(root)
         val env =
             mapOf(
-                "GITHUB_WORKFLOW_REF" to "owner/app/.github/workflows/pipeline.yml@refs/heads/main",
+                "GITHUB_WORKFLOW_REF" to
+                    "owner/app/.github/workflows/common-workflow.yml@refs/heads/main",
                 "DELIVERY_ACTION_BRANCH" to "main",
             )
         validatePipelineRun(root, env)
@@ -218,7 +219,7 @@ class CallerChecksTest {
                 .orEmpty(),
             "branch",
         )
-        val workflow = root.resolve(".github/workflows/pipeline.yml")
+        val workflow = root.resolve(".github/workflows/common-workflow.yml")
         workflow.writeText(
             workflow.readText().replace("    secrets:\n", "    secrets: inherit\n    other:\n")
         )

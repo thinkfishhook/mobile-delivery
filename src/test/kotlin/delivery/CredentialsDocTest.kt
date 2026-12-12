@@ -11,7 +11,7 @@ class CredentialsDocTest {
 
     // The names the shared Pipeline declares, which the caller passes by name.
     private val declared =
-        workflowDocument(root.resolve(".github/workflows/pipeline.yml").readText()).let {
+        workflowDocument(root.resolve(".github/workflows/common-workflow.yml").readText()).let {
             yamlMapping(yamlMapping(yamlMapping(it["on"] ?: it[true])["workflow_call"])["secrets"])
                 .keys
                 .map(Any?::toString)
@@ -21,7 +21,7 @@ class CredentialsDocTest {
     // per-file and per-extension secrets.
     private val bound =
         root
-            .resolve("examples/pipeline/.github/workflows")
+            .resolve("examples/common-workflow/.github/workflows")
             .listDirectoryEntries("*.yml")
             .flatMap { secretReferences(it.readText()) }
             .toSet()
@@ -56,7 +56,7 @@ class CredentialsDocTest {
     fun `the Credentials section links to every key`() {
         val section =
             root
-                .resolve("docs/pipeline-stages.md")
+                .resolve("docs/common-workflow.md")
                 .readText()
                 .substringAfter("\n## Credentials\n")
                 .substringBefore("\n## ")

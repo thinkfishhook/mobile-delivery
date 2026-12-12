@@ -6,7 +6,8 @@ import kotlinx.serialization.json.*
 internal fun configurationDigest(config: DeliveryConfig) =
     digest(json.encodeToString(DeliveryConfig.serializer(), config).toByteArray())
 
-// A Candidate passed the Commit stage and the Acceptance stage in this Pipeline run. GitHub's own
+// A Candidate passed the Commit stage and the Acceptance stage in this Common Workflow run.
+// GitHub's own
 // record of this run's jobs is the proof, not a file a job could write: `needs:` only orders the
 // jobs. A rerun of failed jobs keeps the stage results of an earlier attempt, so the newest
 // attempt that ran a stage decides it.

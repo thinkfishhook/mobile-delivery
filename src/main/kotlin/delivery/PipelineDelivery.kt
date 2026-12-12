@@ -11,7 +11,7 @@ internal open class OwnerAction(
 ) : IllegalArgumentException(message)
 
 internal const val CREDENTIALS_DOC =
-    "https://github.com/thinkfishhook/mobile-delivery/blob/trunk/docs/pipeline-stages.md#credentials"
+    "https://github.com/thinkfishhook/mobile-delivery/blob/trunk/docs/common-workflow.md#credentials"
 
 // GitHub passes an unset secret as an empty string and silently creates a missing environment, so
 // an absent credential is found by name before Package or Deploy internal reads or reserves
@@ -26,7 +26,8 @@ private fun spoken(items: List<String>) =
     if (items.size <= 1) items.joinToString()
     else items.dropLast(1).joinToString(", ") + " and " + items.last()
 
-// The Pipeline numbers every build `<commit count>.<attempt>`. A delivery.json that configures
+// The Common Workflow numbers every build `<commit count>.<attempt>`. A delivery.json that
+// configures
 // another numbering contradicts it; saying `commit_count` is accepted.
 internal fun numberingConflict(root: Path, env: Map<String, String>): String? {
     val name = env["DELIVERY_CONFIG"]?.takeIf { it.isNotBlank() } ?: DeliveryConfig.DEFAULT_PATH
@@ -37,7 +38,7 @@ internal fun numberingConflict(root: Path, env: Map<String, String>): String? {
             ?.jsonPrimitive
             ?.content ?: return null
     if (configured == "commit_count") return null
-    return "`$name` sets `build_numbering` to `$configured`, but the Pipeline numbers every build `<commit count>.<attempt>`. Remove `build_numbering`."
+    return "`$name` sets `build_numbering` to `$configured`, but the Common Workflow numbers every build `<commit count>.<attempt>`. Remove `build_numbering`."
 }
 
 // Each credential the job binds, by the secret name the owner sets: the named secrets, then each
@@ -91,7 +92,8 @@ private fun entries(secret: String, raw: String?, keys: List<String>, what: Stri
 // The stage jobs of this run do not prove this commit passed every stage.
 internal class NotACandidate(message: String) : IllegalArgumentException(message)
 
-// The Pipeline gates Package and Deploy internal on the existing switch, validated as gate does.
+// The Common Workflow gates Package and Deploy internal on the existing switch, validated as gate
+// does.
 internal fun deliverySwitch(env: Map<String, String>): Boolean {
     val value = env["IOS_DELIVERY_ENABLED"]
     if (value !in setOf("true", "false"))
@@ -139,7 +141,7 @@ internal class DeliveryReport(
 
     fun superseded(sha: String, branch: String, tip: String) {
         val reason =
-            "Skipped: superseded. ${short(sha)} is no longer the $branch tip (now ${short(tip)}); the newer commit's Pipeline delivers instead."
+            "Skipped: superseded. ${short(sha)} is no longer the $branch tip (now ${short(tip)}); the newer commit's Common Workflow delivers instead."
         annotate(Annotation("notice", reason, job.title))
         finish(
             sha,
@@ -248,7 +250,7 @@ internal class DeliveryReport(
     }
 }
 
-// Package and Deploy internal for the shared Pipeline. Both run only for an integration push,
+// Package and Deploy internal for the Common Workflow. Both run only for an integration push,
 // skip a commit that is no longer the branch tip, and reuse the CI preparation and automatic
 // deployment operations unchanged.
 internal class CandidateDelivery(

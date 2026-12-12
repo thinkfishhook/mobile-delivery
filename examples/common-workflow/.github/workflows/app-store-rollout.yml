@@ -19,7 +19,7 @@ jobs:
     concurrency: { group: ios-rollout, queue: max, cancel-in-progress: false }
     permissions: { contents: read }
     steps:
-      - uses: thinkfishhook/mobile-delivery/app-store-rollout@0000000000000000000000000000000000000000 # CHANGE ME: same pin as pipeline.yml
+      - uses: thinkfishhook/mobile-delivery/app-store-rollout@0000000000000000000000000000000000000000 # CHANGE ME: same pin as common-workflow.yml
         with:
           branch: main # CHANGE ME: same delivery branch
           dispatch: ${{ toJSON(inputs) }}

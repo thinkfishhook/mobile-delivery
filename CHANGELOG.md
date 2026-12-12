@@ -13,7 +13,7 @@ format. Releases use [Semantic Versioning](https://semver.org/).
   `XCTSkip` in the test and a `-skip-testing` argument in the command.
 - `docs/credentials.md` documents every `ios-delivery` key: what it is, which job reads
   it, where to get it and the `gh secret set` command that stores it. A test fails when the
-  Pipeline or its example binds a secret the page does not cover.
+  Common Workflow or its example binds a secret the page does not cover.
 - Set `testflight_internal_only` to `true` to restrict CI and manual TestFlight
   builds to internal testers at export. Reruns preserve the sealed IPA and App
   Store promotion skips restricted builds. The default export remains eligible
@@ -22,18 +22,18 @@ format. Releases use [Semantic Versioning](https://semver.org/).
   as version `26.12.01`, build `9.1`. After upload, App Store Connect reported
   `processingState=VALID` and `buildAudienceType=INTERNAL_ONLY`. Apple restricts
   this audience to internal testing. [Apple’s build audience definitions](https://developer.apple.com/documentation/appstoreconnectapi/buildaudiencetype)
-- Pipeline stages: `verification.stages` splits checks into a Commit stage that gates
+- Stages: `verification.stages` splits checks into a Commit stage that gates
   integration and an Acceptance stage that gates promotion. The flat list remains the
   whole Commit stage, and existing verification still runs every stage before packaging.
 - `mobile-delivery stage commit`, `stage acceptance`, `signoff` and `signoff check` run the
   same way locally and in Actions. Signoff posts a `signoff` commit status after the
   Commit stage passes on a clean snapshot of the exact pushed commit.
-- A shared `Pipeline` workflow with `Signoff`, `Commit stage` and `Acceptance stage` jobs,
-  their composites and an [example caller](examples/pipeline/.github). A signed-off commit
+- The **Common Workflow**, with `Signoff`, `Commit stage` and `Acceptance stage` jobs,
+  their composites and an [example caller](examples/common-workflow/.github). A signed-off commit
   passes the Commit stage on Linux; other commits run it on the app's runner. Acceptance
   runs on integration pushes, newest tip wins. Failures name the stage, the failing tests
-  and what they block. See [pipeline stages](docs/pipeline-stages.md).
-- `Package` and `Deploy internal` jobs in the shared `Pipeline`, so one run per integration
+  and what they block. See [the Common Workflow guide](docs/common-workflow.md).
+- `Package` and `Deploy internal` jobs in the `Common Workflow`, so one run per integration
   push shows Commit stage, Acceptance stage, Package and Deploy internal, and UI tests run
   once. Package packages only a Candidate: it checks this run's stage jobs through the
   Actions API before reserving a number. Deploy internal uploads only that sealed package
@@ -41,11 +41,16 @@ format. Releases use [Semantic Versioning](https://semver.org/).
   Only these jobs bind secrets, always from the `ios-delivery` environment, and they first
   check that each credential is set and the run is an integration push. New `package prepare` and `deploy internal` commands, `package` and
   `deploy-internal` composites, and Package and Deploy internal incident reporting. The
-  [example](examples/pipeline/.github) replaces `ci.yml` and `testflight-deploy.yml`; see the
-  [migration steps](docs/pipeline-stages.md#move-an-app-from-ciyml-and-testflight-deployyml).
+  [example](examples/common-workflow/.github) replaces `ci.yml` and `testflight-deploy.yml`; see the
+  [migration steps](docs/common-workflow.md#move-an-app-from-ciyml-and-testflight-deployyml).
 
 ### Changed
 
+- The shared Pipeline is now the **Common Workflow**, since what apps share is one GitHub
+  Actions workflow. Callers use `.github/workflows/common-workflow.yml@<sha>` and name the
+  job `Common Workflow`, so checks read `Common Workflow / Commit stage`. The example moved
+  to `examples/common-workflow` and the guide to `docs/common-workflow.md`. Drippy's caller
+  on `b5405f7` keeps working until it moves its pin.
 - `docs/glossary.md` defines every word the messages and issues use; issue and log text
   says **Reconcile deliveries** in place of "sweep".
 - A local `stage` or `signoff` removes the Xcode DerivedData its finished source snapshot
@@ -81,7 +86,7 @@ format. Releases use [Semantic Versioning](https://semver.org/).
   and the Xcode DerivedData of their workspace and of finished `delivery-source-*`
   snapshots when they finish, print the free space left and warn under
   20 GB. Drippy's runner host filled up and failed a build with `No space left on device`.
-- The Pipeline's Package always numbers a build `<commit count>.<attempt>`, whatever
+- The Common Workflow's Package always numbers a build `<commit count>.<attempt>`, whatever
   `.github/delivery.json` says. Drippy had no `build_numbering`, so its first build took
   `198.1.4` from the sequence instead of `536.1`. Package stops before reading anything
   when `build_numbering` is set to anything but `commit_count`, refuses a shallow checkout,
@@ -95,9 +100,9 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 - Composites restore and save the engine's Gradle cache only on GitHub-hosted runners.
   Self-hosted runners keep `~/.gradle` between jobs, and moving it through the Actions
   cache took minutes on every new pin.
-- Pipeline callers grant `contents: write, actions: read, checks: read, issues: write,
+- Common Workflow callers grant `contents: write, actions: read, checks: read, issues: write,
   statuses: read`, pass `delivery-enabled`, and name the job
-  `Pipeline`. The reporter accepts role `package` and finds a reusable workflow's job by
+  `Common Workflow`. The reporter accepts role `package` and finds a reusable workflow's job by
   its own name.
 
 ### Removed

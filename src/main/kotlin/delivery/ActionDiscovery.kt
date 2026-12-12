@@ -14,9 +14,9 @@ internal fun actionWorkflowRoles(text: String, repository: String): Set<String> 
             "app-store-rollout" to "app-store-release",
         )
     val composite = Regex("${Regex.escape(repository)}/([a-z-]+)@[^\\s@]+")
-    // The shared Pipeline's Package job produces CI-verified packages, as the ci action does.
+    // The Common Workflow's Package job produces CI-verified packages, as the ci action does.
     val pipeline =
-        Regex("${Regex.escape(repository)}/\\.github/workflows/pipeline\\.ya?ml@[^\\s@]+")
+        Regex("${Regex.escape(repository)}/\\.github/workflows/common-workflow\\.ya?ml@[^\\s@]+")
     val jobs = yamlMapping(workflowDocument(text)["jobs"])
     return jobs.values
         .flatMap { value ->

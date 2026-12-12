@@ -3,7 +3,7 @@
 Every Fish Hook app keeps its delivery credentials in its own `ios-delivery` environment,
 restricted to the integration branch `main`. This page lists each key: what it is, which
 job reads it, where it comes from and how to store it. See
-[Credentials](pipeline-stages.md#credentials) for why the environment is the only place.
+[Credentials](common-workflow.md#credentials) for why the environment is the only place.
 
 Run each command from the app checkout, so `gh` picks the app repository. A command either
 reads the value from a file on stdin or prompts for it. Never pass a value as an argument:
@@ -27,7 +27,7 @@ breaks in build file and extension profile entries, but not in the signing keys.
 | `IOS_EMBEDDED_PROFILES` | Package, Check signing | When `.github/delivery.json` declares `embedded_targets` |
 
 Package and Deploy internal check their keys before they read the ledger or reserve a
-`<commit count>.<attempt>` build number ([Build numbers](pipeline-stages.md#build-numbers)). A missing key, or a build file or extension profile entry that is not
+`<commit count>.<attempt>` build number ([Build numbers](common-workflow.md#build-numbers)). A missing key, or a build file or extension profile entry that is not
 base64, fails the job with one line that names it, such as
 ``✗ Package: `ios-delivery` environment is missing `ASC_KEY_ID`.`` Add the key, then use
 **Re-run failed jobs**.
@@ -130,7 +130,7 @@ gh secret set IOS_RECEIPT_TOKEN --env ios-delivery
 ## App files and extensions
 
 These two keys are not stored themselves. The caller composes each from per-item secrets
-in `pipeline.yml`, and the names of those secrets are the app's choice. Name them after
+in `common-workflow.yml`, and the names of those secrets are the app's choice. Name them after
 what they hold, ending in `_BASE64`.
 
 ### `IOS_BUILD_FILES`

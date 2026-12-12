@@ -56,15 +56,15 @@ export async function reportDelivery({ api, repository, runId, attempt, role, op
   if (run.run_attempt !== attempt) return { outcome: 'skipped', summary: 'A newer attempt superseded this reporter; no incident changed.' };
   requireValue(run.id === Number(runId) && /^[a-f0-9]{40}$/.test(run.head_sha), 'Authoritative run identity is incomplete');
   const jobs = await pages(api, `actions/runs/${runId}/attempts/${attempt}/jobs`, 'jobs');
-  // A reusable workflow's jobs are listed as `<caller job> / <job>`, such as `Pipeline / Package`.
+  // A reusable workflow's jobs are listed as `<caller job> / <job>`, such as `Common Workflow / Package`.
   const exact = jobs.filter(j => j.name === operationJob);
   const targets = exact.length ? exact : jobs.filter(j => typeof j.name === 'string' && j.name.endsWith(` / ${operationJob}`));
   requireValue(targets.length === 1, `Expected exactly one completed operation job named ${operationJob}; matrix jobs require separate reporter calls`);
   const job = targets[0];
   if (!failed.has(job.conclusion) && job.conclusion !== 'success') return { outcome: 'skipped', summary: `Operation ${cell(job.conclusion || 'unfinished')}; cancelled/superseded work is not a test failure.` };
-  // The shared Pipeline packages and deploys inside the push run itself, not after workflow_run.
+  // The Common Workflow packages and deploys inside the push run itself, not after workflow_run.
   const mode = role === 'ci' ? 'ci' : role === 'package' || run.event === 'push' ? 'pipeline' : run.event === 'workflow_dispatch' ? 'manual' : 'automatic';
-  requireValue(!['ci', 'pipeline'].includes(mode) || (run.event === 'push' && run.head_branch === integrationBranch), 'CI and Pipeline reporting require the configured integration push');
+  requireValue(!['ci', 'pipeline'].includes(mode) || (run.event === 'push' && run.head_branch === integrationBranch), 'CI and Common Workflow reporting require the configured integration push');
   let source = { sha: run.head_sha, branch: run.head_branch, upstream: null };
   if (mode === 'automatic') {
     const upstream = event.workflow_run;

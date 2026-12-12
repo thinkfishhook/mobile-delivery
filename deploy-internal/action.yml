@@ -1,5 +1,5 @@
 name: Deploy internal
-description: Upload the exact sealed package this Pipeline run produced to the TestFlight internal group and write its receipt. Never rebuilds. Used only by the shared Pipeline's Deploy internal job, which checks out the caller with full history.
+description: Upload the exact sealed package this Common Workflow run produced to the TestFlight internal group and write its receipt. Never rebuilds. Used only by the Common Workflow's Deploy internal job, which checks out the caller with full history.
 inputs:
   branch:
     description: Integration branch; only its tip is packaged and delivered.

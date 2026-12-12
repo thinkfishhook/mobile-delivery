@@ -31,7 +31,7 @@ class SweepPreparationTest {
     fun `maintenance repairs and audits a Pipeline-produced receipt like a CI one`() =
         temp { output ->
             val world = World(output)
-            val preparation = twoComponentPreparation(".github/workflows/pipeline.yml")
+            val preparation = twoComponentPreparation(".github/workflows/common-workflow.yml")
             addTestableBuild(world, preparation)
             val sweep =
                 world.sweepWithPreparation(

@@ -119,12 +119,12 @@ class ActionDiscoveryTest {
     fun `a shared pipeline caller produces CI-verified packages like the ci action`() {
         val pin = "a".repeat(40)
         val text =
-            "jobs:\n  pipeline:\n    name: Pipeline\n    uses: tools/delivery/.github/workflows/pipeline.yml@$pin\n"
+            "jobs:\n  pipeline:\n    name: Common Workflow\n    uses: tools/delivery/.github/workflows/common-workflow.yml@$pin\n"
         assertEquals(setOf("ci"), actionWorkflowRoles(text, "tools/delivery"))
         assertEquals(emptySet(), actionWorkflowRoles(text, "other/tool"))
         assertEquals(
             emptySet(),
-            actionWorkflowRoles(text.replace("pipeline.yml", "other.yml"), "tools/delivery"),
+            actionWorkflowRoles(text.replace("common-workflow.yml", "other.yml"), "tools/delivery"),
         )
     }
 }

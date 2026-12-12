@@ -68,7 +68,7 @@ sealed interface IncidentSubject {
     val action: String
         get() =
             when (this) {
-                is BetaCommit -> "Rerun the Pipeline for this commit, or push a newer one."
+                is BetaCommit -> "Rerun the Common Workflow for this commit, or push a newer one."
                 is Receipt ->
                     "Fix what the message above names, then run **Reconcile deliveries** again."
                 Audit ->
