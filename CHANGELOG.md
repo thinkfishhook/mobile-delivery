@@ -7,6 +7,10 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Stage headlines name runner problems: when every failure is a simulator that could not
+  launch the test runner, or the disk is full, the headline reads `Runner <name> needs
+  attention: …` with the free disk space, and the failure is classified as infrastructure.
+  Every stage run warns when the runner has under 20 GB free.
 - A stage's `quarantine` lists tests to leave out, each with a reason. The engine adds one
   `-skip-testing` argument per test to the stage's commands that run `xcodebuild`, or a script
   listed in the stage's `xcodebuild_wrappers`; other tools, such as lint scripts, run as
