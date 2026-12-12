@@ -183,11 +183,15 @@ internal fun validateSplitWorkflow(document: Map<*, *>, job: Map<*, *>, role: St
         require(
             document["name"] == "TestFlight Deploy" && triggers.containsKey("workflow_dispatch")
         ) {
-            "Standalone deployment needs its stable name and human branch dispatch"
+            "TestFlight Deploy: name the workflow `TestFlight Deploy` and keep `workflow_dispatch`, so a person can deploy a branch they pick and failure reports find it"
         }
-        val automatic = yamlMapping(triggers["workflow_run"])
-        require("completed" in (automatic["types"] as? List<*>).orEmpty()) {
-            "Automatic deployment needs completed upstream CI"
+        // Without workflow_run it is manual-only, as beside the Common Workflow, which delivers
+        // trunk pushes itself.
+        if (triggers.containsKey("workflow_run")) {
+            val automatic = yamlMapping(triggers["workflow_run"])
+            require("completed" in (automatic["types"] as? List<*>).orEmpty()) {
+                "TestFlight Deploy: its workflow_run trigger needs `types: [completed]`, so it deploys only after Continuous Integration finishes"
+            }
         }
         require(
             job["needs"] == null &&
