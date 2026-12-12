@@ -46,6 +46,10 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A local `stage` or `signoff` uses the installed Xcode that `.github/delivery.json` names
+  when the Mac's default Xcode is another version, as Actions does. Without one it says
+  which versions are installed and how to fix it, instead of `Expected Xcode 26.6; found
+  Xcode 27.2`. The guide says how to install the CLI.
 - `TestFlight Deploy` may be manual-only, with no `workflow_run` trigger, beside the Common
   Workflow. Its caller errors now say what to change.
 - The shared Pipeline is now the **Common Workflow**, since what apps share is one GitHub

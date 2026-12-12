@@ -14,6 +14,7 @@ class StageRun(
     private val config: DeliveryConfig,
     private val commands: Commands,
     private val env: Map<String, String>,
+    private val applications: Path = Path.of("/Applications"),
 ) {
     fun output(stage: PipelineStage): Path = root.resolve("build/pipeline/${stage.key}")
 
@@ -26,8 +27,9 @@ class StageRun(
             return
         }
         try {
+            val stageEnv = if (env["GITHUB_ACTIONS"] == "true") env else localXcode()
             GitSource(root, config, commands, "HEAD").snapshot(sha) { checkout ->
-                Verification(config, commands, env, annotateTests = false)
+                Verification(config, commands, stageEnv, annotateTests = false)
                     .verify(checkout, output, checks)
             }
         } catch (error: Exception) {
@@ -54,6 +56,23 @@ class StageRun(
             "${count(checks.commands.size, "command")} passed; ${count(tests, "test")} passed$quarantined.",
             checks.quarantine,
         )
+    }
+
+    // In Actions the select-xcode step exports DEVELOPER_DIR. On a Mac whose default Xcode is not
+    // the configured one, use the matching installed Xcode, as that step would.
+    private fun localXcode(): Map<String, String> {
+        val current =
+            commands.execute(listOf("xcodebuild", "-version"), env = buildEnvironment(env))
+        val version = current.stdout.lineSequence().firstOrNull().orEmpty().trim()
+        if (current.exit != 0 || version == "Xcode ${config.xcode}") return env
+        val search = findXcode(config, commands, env, applications)
+        val directory =
+            search.directory
+                ?: throw IllegalStateException(
+                    "Xcode ${config.xcode} from .github/delivery.json is not installed on this Mac. Install it as /Applications/Xcode_${config.xcode}.app, or change `xcode` in .github/delivery.json.\nInstalled:\n${search.installed.joinToString("\n") { "- $it" }.ifEmpty { "- none under $applications" }}"
+                )
+        println("Using Xcode ${config.xcode} at $directory; the default is $version.")
+        return env + ("DEVELOPER_DIR" to directory)
     }
 
     private fun passed(
