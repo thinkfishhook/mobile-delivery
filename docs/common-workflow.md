@@ -99,6 +99,15 @@ count. A failure prints one `::error title=<Stage>::` headline naming the failin
 command, writes a job summary with **What this blocks**, and keeps logs, test reports,
 `result.json` and `run-summary.json` under `build/pipeline/<stage>` and `build/delivery`.
 
+### Package plugins and macros
+
+Xcode refuses a package build plugin or macro whose fingerprint changed until someone
+approves it on that Mac, as after a SwiftLint plugin update. Runners have nobody to approve
+it, so Package's archive and every stage command that runs `xcodebuild` directly (or as
+`xcrun xcodebuild`) get `-skipPackagePluginValidation -skipMacroValidation`. A stage command
+that runs `xcodebuild` from a script does not: pass both flags inside the script.
+`Package.resolved` still pins each package's exact version; review a bump in its commit.
+
 ## Signoff is local CI
 
 `mobile-delivery signoff` refuses a commit GitHub does not have yet, runs the Commit stage

@@ -46,6 +46,10 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Package's archive and every stage command that runs `xcodebuild` directly skip Xcode's
+  package plugin and macro approval (`-skipPackagePluginValidation -skipMacroValidation`).
+  CordKeeper's Commit stage failed on a runner after a SwiftLint plugin update, waiting for
+  an approval nobody could give. Scripts that wrap `xcodebuild` pass the flags themselves.
 - A local `stage` or `signoff` uses the installed Xcode that `.github/delivery.json` names
   when the Mac's default Xcode is another version, as Actions does. Without one it says
   which versions are installed and how to fix it, instead of `Expected Xcode 26.6; found

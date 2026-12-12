@@ -74,7 +74,7 @@ data class StageChecks(
 
     // The commands as they run, with this stage's quarantine applied.
     fun runnable(): List<List<String>> = commands.map { command ->
-        command + quarantine.map { "-skip-testing:${it.test}" }
+        unattendedXcodebuild(command + quarantine.map { "-skip-testing:${it.test}" })
     }
 
     // Stages combine with each one's quarantine applied to its own commands only.
@@ -271,3 +271,15 @@ fun resource(name: String): String =
             "Engine resource /$name is missing; reinstall mobile-delivery from the pinned source"
         }
         .readText()
+
+// Nobody on a runner can approve a package plugin or macro whose fingerprint changed after a
+// dependency update, so xcodebuild skips that prompt, as for the archive. A script that wraps
+// xcodebuild passes these flags itself.
+internal val UNATTENDED_XCODEBUILD_FLAGS =
+    listOf("-skipPackagePluginValidation", "-skipMacroValidation")
+
+internal fun unattendedXcodebuild(command: List<String>): List<String> {
+    val tool = command.indexOfFirst { it.substringAfterLast('/') != "xcrun" }
+    if (command.getOrNull(tool)?.substringAfterLast('/') != "xcodebuild") return command
+    return command + UNATTENDED_XCODEBUILD_FLAGS.filter { it !in command }
+}
