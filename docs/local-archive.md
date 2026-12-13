@@ -1,8 +1,8 @@
-# Archive locally with an existing signing identity
+# Archive locally
 
 `archive-local` builds and inspects a signed iOS archive/IPA from an exact local commit.
 It uses the same project signing overlay, Release archive, App Store export, IPA identity,
-binary policy, signature and entitlement checks as the delivery pipeline. It packages
+binary policy, signature and entitlement checks as Package. It packages
 available dSYMs and records the source and artifact hashes in `local-archive.json`.
 
 This command is for local signing validation before delivery is configured. It does not
@@ -13,7 +13,7 @@ Use trusted source: an Xcode archive executes the project's build phases.
 
 ## Prerequisites
 
-- Build the engine with JDK 21 using `./gradlew installDist`.
+- Install the [command-line tool](cli.md#install) for the release your app pins. It needs Java 21.
 - Use macOS with the app's configured Xcode selected through `DEVELOPER_DIR`, and its exact
   configured `asc` version on `PATH`. The command checks both versions; it does not install
   tools or change the machine's Xcode selection.
@@ -33,7 +33,7 @@ not use App Store Connect. Other configuration requirements still apply. Standar
 `validate` and every delivery operation continue to reject blank Apple targets.
 Any declared `build_environment` values must be available, just as for the shared archive
 step; deployment credentials are excluded from the build environment. For
-`build_files`, supply the same JSON object as the Actions `build-files` input
+`build_files`, supply the same JSON object as `IOS_BUILD_FILES`
 in the local engine process's `DELIVERY_BUILD_FILES` environment variable.
 The archive subprocess receives the staged files only.
 
@@ -44,7 +44,7 @@ diagnostic version/build values:
 
 ```sh
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-  /path/to/mobile-delivery/build/install/mobile-delivery/bin/mobile-delivery archive-local \
+  mobile-delivery archive-local \
   --sha "$(git rev-parse HEAD)" \
   --profile /path/to/App-Store.mobileprovision \
   --identity 0123456789ABCDEF0123456789ABCDEF01234567 \
@@ -54,7 +54,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 ```
 
 All six options are required. `--sha` must be the full current commit SHA. Version and
-build values use the shared engine's formats (`YY.MM.RR` and `count.attempt`); supplying
+build values use the [usual formats](records.md) (`YY.MM.RR` and `count.attempt`); supplying
 them here does **not** reserve them or make them suitable for a later production upload.
 Do not set fake Actions variables. This mode refuses `GITHUB_ACTIONS=true`.
 

@@ -7,6 +7,12 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A documentation site built with MkDocs from `docs/`: why mobile-delivery works the way it
+  does, a tour of how a change ships, a glossary, a decision record, setup and day-to-day guides,
+  and references for the Common Workflow, `delivery.json`, the command line, actions and records.
+  The **Docs** workflow builds it strictly on every pull request and publishes it to GitHub Pages
+  when the `DOCS_PAGES_ENABLED` variable is `true`. The hosted and local review pages are merged
+  into one Code review page, and the 1.1 upgrade guide into Versions and upgrades.
 - Stage headlines name runner problems: when every failure is a simulator that could not
   launch the test runner, or the disk is full, the headline reads `Runner <name> needs
   attention: …` with the free disk space, and the failure is classified as infrastructure.
@@ -35,10 +41,10 @@ format. Releases use [Semantic Versioning](https://semver.org/).
   same way locally and in Actions. Signoff posts a `signoff` commit status after the
   Commit stage passes on a clean snapshot of the exact pushed commit.
 - The **Common Workflow**, with `Signoff`, `Commit stage` and `Acceptance stage` jobs,
-  their composites and an [example caller](examples/common-workflow/.github). A signed-off commit
+  their composites and an [example caller](https://github.com/thinkfishhook/mobile-delivery/tree/trunk/examples/common-workflow/.github). A signed-off commit
   passes the Commit stage on Linux; other commits run it on the app's runner. Acceptance
   runs on integration pushes, newest tip wins. Failures name the stage, the failing tests
-  and what they block. See [the Common Workflow guide](docs/common-workflow.md).
+  and what they block. See [the Common Workflow guide](https://github.com/thinkfishhook/mobile-delivery/blob/trunk/docs/common-workflow.md).
 - `Package` and `Deploy internal` jobs in the `Common Workflow`, so one run per integration
   push shows Commit stage, Acceptance stage, Package and Deploy internal, and UI tests run
   once. Package packages only a Candidate: it checks this run's stage jobs through the
@@ -47,8 +53,8 @@ format. Releases use [Semantic Versioning](https://semver.org/).
   Only these jobs bind secrets, always from the `ios-delivery` environment, and they first
   check that each credential is set and the run is an integration push. New `package prepare` and `deploy internal` commands, `package` and
   `deploy-internal` composites, and Package and Deploy internal incident reporting. The
-  [example](examples/common-workflow/.github) replaces `ci.yml` and `testflight-deploy.yml`; see the
-  [migration steps](docs/common-workflow.md#move-an-app-from-ciyml-and-testflight-deployyml).
+  [example](https://github.com/thinkfishhook/mobile-delivery/tree/trunk/examples/common-workflow/.github) replaces `ci.yml` and `testflight-deploy.yml`; see the
+  [migration steps](https://github.com/thinkfishhook/mobile-delivery/blob/trunk/docs/migrate.md).
 
 ### Changed
 

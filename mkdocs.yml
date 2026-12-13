@@ -1,0 +1,98 @@
+site_name: mobile-delivery
+site_description: Trunk-based continuous delivery of native iOS apps through one shared GitHub Actions workflow.
+site_author: Fish Hook, LLC
+site_url: https://thinkfishhook.github.io/mobile-delivery/
+repo_url: https://github.com/thinkfishhook/mobile-delivery
+repo_name: thinkfishhook/mobile-delivery
+edit_uri: edit/trunk/docs/
+copyright: Copyright &copy; 2026 Fish Hook, LLC
+
+docs_dir: docs
+strict: true
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      toggle: { icon: material/weather-night, name: Dark mode }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      toggle: { icon: material/weather-sunny, name: Light mode }
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - def_list
+  - footnotes
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+
+validation:
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: relative_to_docs
+    unrecognized_links: warn
+
+nav:
+  - Home: index.md
+  - Understand:
+      - Why mobile-delivery: why.md
+      - How a change ships: how-it-works.md
+      - Glossary: glossary.md
+      - Decisions: decisions.md
+  - Set up an app:
+      - Adopt the Common Workflow: adopt.md
+      - Delivery credentials: credentials.md
+      - Build files and app extensions: build-files-and-extensions.md
+      - Release to the App Store: app-store.md
+      - Move from split workflows: migrate.md
+      - Private repositories on GitHub Free: private-repository-secrets.md
+  - Work day to day:
+      - Integrate a change: integrate.md
+      - Keep the test gate strict: quarantine.md
+      - When something is red: when-red.md
+      - Run the runners: runners.md
+      - Archive locally: local-archive.md
+  - Reference:
+      - Common Workflow: common-workflow.md
+      - delivery.json: configuration.md
+      - Command line: cli.md
+      - Actions and workflows: actions.md
+      - Builds, receipts and records: records.md
+      - Versions and upgrades: upgrade.md
+      - Changelog: changelog.md
+  - Project:
+      - Roadmap and open questions: roadmap.md
+      - Code review: review.md
+      - Contributing: contributing.md
+      - Pull request workflow: pr-workflow.md
+      - Security: security.md
