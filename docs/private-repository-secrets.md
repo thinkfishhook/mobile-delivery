@@ -1,5 +1,10 @@
 # Delivery from a private GitHub Free repository
 
+!!! note "Split workflows only"
+    The Common Workflow needs the `ios-delivery` environment, which GitHub Free doesn't offer
+    private repositories. On GitHub Free, a private app uses the split workflows with repository
+    secrets, as this page describes. GitHub Team or higher removes the limit.
+
 Use repository Actions secrets when the private app repository cannot use GitHub
 environments. The default quickstart uses the `ios-delivery` environment on plans
 that support it. GitHub documents plan availability in its
@@ -98,5 +103,5 @@ Confirm the next trusted push verifies, prepares, and deploys its sealed IPA to 
 internal group. Keep `IOS_APPSTORE_ENABLED=false` through initial manual release
 setup. Dispatch `reconcile.yml` on the trusted branch with
 `-f operation=app-store-preflight`, review the result and release settings,
-then enable the App Store switch when ready. See the
-[App Store setup](../README.md#enable-the-app-store).
+then enable the App Store switch when ready. See
+[Release to the App Store](app-store.md).

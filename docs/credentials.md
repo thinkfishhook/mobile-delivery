@@ -1,9 +1,9 @@
 # Delivery credentials
 
-Every Fish Hook app keeps its delivery credentials in its own `ios-delivery` environment,
-restricted to the integration branch `main`. This page lists each key: what it is, which
-job reads it, where it comes from and how to store it. See
-[Credentials](common-workflow.md#credentials) for why the environment is the only place.
+Every app keeps its delivery credentials in its own `ios-delivery` environment, which only
+the delivery branch may use. This page lists each key: what it is, which job reads it, where
+it comes from and how to store it. See [Credentials](common-workflow.md#credentials) for why
+the environment is the only place.
 
 Run each command from the app checkout, so `gh` picks the app repository. A command either
 reads the value from a file on stdin or prompts for it. Never pass a value as an argument:
@@ -16,9 +16,9 @@ breaks in build file and extension profile entries, but not in the signing keys.
 
 | Key | Read by | Required |
 | --- | --- | --- |
-| `ASC_KEY_ID` | Package, Deploy internal, Reconcile deliveries, App Store jobs | Always |
-| `ASC_ISSUER_ID` | Package, Deploy internal, Reconcile deliveries, App Store jobs | Always |
-| `ASC_PRIVATE_KEY` | Package, Deploy internal, Reconcile deliveries, App Store jobs | Always |
+| `ASC_KEY_ID` | Package, Deploy internal, Reconcile deliveries, Check signing, App Store release and rollout | Always |
+| `ASC_ISSUER_ID` | Package, Deploy internal, Reconcile deliveries, Check signing, App Store release and rollout | Always |
+| `ASC_PRIVATE_KEY` | Package, Deploy internal, Reconcile deliveries, Check signing, App Store release and rollout | Always |
 | `IOS_DISTRIBUTION_P12_BASE64` | Package, Check signing | Always |
 | `IOS_DISTRIBUTION_P12_PASSWORD` | Package, Check signing | Always |
 | `IOS_PROFILE_BASE64` | Package, Check signing | Always |
@@ -113,8 +113,9 @@ the target and the missing capability.
 
 ### `IOS_RECEIPT_TOKEN`
 
-A fine-grained GitHub token that writes the immutable `deploy/testflight/<version>/<build>`
-receipt tag after an upload, and that Reconcile deliveries uses to repair receipts. On GitHub, open
+A fine-grained GitHub token that writes the immutable receipt tags: `deploy/testflight/…`
+after an upload, `submit/appstore/…` after an App Store submission and `deploy/appstore/…`
+after a release. Reconcile deliveries uses it to repair receipts. On GitHub, open
 **Settings** > **Developer settings** > **Personal access tokens** > **Fine-grained
 tokens** > **Generate new token**. Choose the app's organization as resource owner,
 **Only select repositories** with just the app repository, and the repository permissions
@@ -170,8 +171,8 @@ base64 < Widget.mobileprovision | tr -d '\n' | gh secret set IOS_WIDGET_PROFILE_
 base64 < Notification.mobileprovision | tr -d '\n' | gh secret set IOS_NOTIFICATION_PROFILE_BASE64 --env ios-delivery
 ```
 
-Then compose the object in the caller, and pass the same object as `embedded-profiles` to
-the reconcile composite so **Check signing** checks it:
+Then compose the object in the caller. Pass the same object as `embedded-profiles` to the
+`reconcile` action in `check-signing.yml`, so **Check signing** checks it too:
 
 ```yaml
 IOS_EMBEDDED_PROFILES: >-
@@ -181,3 +182,18 @@ IOS_EMBEDDED_PROFILES: >-
 
 Package reports an empty entry by its bundle ID, such as
 ``✗ Package: `ios-delivery` environment is missing `IOS_EMBEDDED_PROFILES` entry `com.example.app.Widget`.``
+
+## Switches
+
+Two repository variables, not secrets, turn delivery on and off. Each must be exactly `true`
+or `false`; anything else fails the jobs that read it with an owner action.
+
+| Variable | Off means |
+| --- | --- |
+| `IOS_DELIVERY_ENABLED` | Package and Deploy internal are skipped. |
+| `IOS_APPSTORE_ENABLED` | App Store release and rollout do nothing. |
+
+```sh
+gh variable set IOS_DELIVERY_ENABLED --body true
+gh variable set IOS_APPSTORE_ENABLED --body false
+```

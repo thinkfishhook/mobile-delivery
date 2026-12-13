@@ -1,5 +1,8 @@
 # Contributing
 
+The full guide is [docs/contributing.md](docs/contributing.md), also on the
+[documentation site](https://thinkfishhook.github.io/mobile-delivery/contributing/).
+
 Follow the [PR workflow](docs/pr-workflow.md) and preserve existing local pre-push
 hooks. Link the issue and acceptance evidence when applicable. For behavior changes,
 write a failing automated test first, implement the smallest complete fix, and
@@ -21,8 +24,8 @@ signing overlay, run `./gradlew checkXcodeProjectFormat` on macOS with Xcode 27.
 ## Release a version
 
 Integrate a dated version section in [CHANGELOG.md](CHANGELOG.md). Before pushing an
-authorized release tag, verify that Check and the hosted engine and composite
-self-tests passed on the exact commit. Let the [Release workflow](.github/workflows/release.yml)
+authorized release tag, verify that the Check, Engine self-test and Composite
+self-test workflows passed on the exact commit. Let the [Release workflow](.github/workflows/release.yml)
 publish the assets and manage the major tag. Keep published version tags and assets
 immutable. Record app adoption evidence in the app's repository.
 
