@@ -196,6 +196,18 @@ class ReliabilityTest {
     }
 
     @Test
+    fun `live listings may report only the modern version state`() {
+        val commands = RecordingCommands()
+        commands.response(
+            """{"data":[{"id":"live","attributes":{"versionString":"26.09.01","appVersionState":"READY_FOR_DISTRIBUTION"}}]}"""
+        )
+        assertEquals(
+            "READY_FOR_DISTRIBUTION",
+            Asc(config, commands, emptyMap()).storeVersions().single().state,
+        )
+    }
+
+    @Test
     fun `staging copies the last release's metadata through release stage`() {
         fun staged(template: String): List<List<String>> {
             val commands = RecordingCommands()
@@ -204,6 +216,12 @@ class ReliabilityTest {
                 Asc(config, commands, emptyMap())
                     .stage(MarketingVersion("26.09.02"), "build-id", template, "Notes")
             assertEquals("version-id", id)
+            val update =
+                commands.calls.single {
+                    it.args.take(3) == listOf("asc", "localizations", "update")
+                }
+            assertContains(update.args.windowed(2), listOf("--app", config.appId))
+            assertContains(update.args.windowed(2), listOf("--version", id))
             return commands.calls.map { it.args.drop(1).take(2) }
         }
         // asc release stage needs exactly one of --copy-metadata-from or --metadata-dir.

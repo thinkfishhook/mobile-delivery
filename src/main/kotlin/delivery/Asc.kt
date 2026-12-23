@@ -294,7 +294,8 @@ class Asc(
                 StoreVersion(
                     row.string("id"),
                     attrs["versionString"]?.jsonPrimitive?.content.orEmpty(),
-                    attrs.string("appStoreState"),
+                    attrs["appStoreState"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                        ?: attrs.string("appVersionState"),
                     build,
                     build?.let { related["builds" to it]?.string("version") },
                     related(row, "appStoreVersionPhasedRelease")?.let { id ->
@@ -389,7 +390,18 @@ class Asc(
         )
         val id =
             call("versions", "view", "--app", config.appId, "--version", version.value).resourceId()
-        call("localizations", "update", "--version", id, "--locale", "en-US", "--whats-new", notes)
+        call(
+            "localizations",
+            "update",
+            "--app",
+            config.appId,
+            "--version",
+            id,
+            "--locale",
+            "en-US",
+            "--whats-new",
+            notes,
+        )
         call("versions", "update", "--version-id", id, "--release-type", "AFTER_APPROVAL")
         call("validate", "--app", config.appId, "--version-id", id)
         return id

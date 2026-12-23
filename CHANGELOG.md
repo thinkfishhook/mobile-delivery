@@ -58,6 +58,9 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Delivery now installs `asc` 7.21.6 on macOS and Linux. Local archives require that version
+  on `PATH`. Release notes updates specify the app that owns the draft, and version reads
+  also support listings that only return `appVersionState`.
 - Package's archive and every stage command that runs `xcodebuild` directly skip Xcode's
   package plugin and macro approval (`-skipPackagePluginValidation -skipMacroValidation`).
   CordKeeper's Commit stage failed on a runner after a SwiftLint plugin update, waiting for

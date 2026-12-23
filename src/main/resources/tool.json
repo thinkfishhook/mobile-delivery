@@ -1,13 +1,13 @@
 {
-  "asc": "5.7.0",
+  "asc": "7.21.6",
   "asc_assets": {
     "Darwin/arm64": {
       "name": "macOS_arm64",
-      "sha256": "dc6a75cb1996e29275de3c8671a6d7513b0f995abef6b79c4a8619e828f0a086"
+      "sha256": "d764f097725fdfe570d0cf300b9e6adf0f2a4965f4a133a5afe3849cfcb61219"
     },
     "Linux/x86_64": {
       "name": "linux_amd64",
-      "sha256": "53212aa4949c0281d9cb3c6d1bddcc9b98f9f659650f6040904a4c7cd9b706bd"
+      "sha256": "90da0ec1e0083f947eccd2bbb585685ebcb894b10db624ee419ff15c59ca02cb"
     }
   },
   "jdk": {
