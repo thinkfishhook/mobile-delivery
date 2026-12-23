@@ -187,8 +187,9 @@ class FakeApple : Apple {
 
     override fun storeVersions() = versions.toList().also { reads += "versions" }
 
-    override fun validateVersion(id: String) {
-        reads += "validate"
+    override fun hasListingLocalizations(versionId: String): Boolean {
+        reads += "localizations"
+        return versions.any { it.id == versionId }
     }
 
     private fun update(id: String, change: (StoreVersion) -> StoreVersion) {

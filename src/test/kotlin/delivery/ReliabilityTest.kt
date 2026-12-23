@@ -214,6 +214,25 @@ class ReliabilityTest {
     }
 
     @Test
+    fun `a readiness failure on the staged draft still stops release`() {
+        val commands = RecordingCommands()
+        commands.respond = { call ->
+            if (call.args[1] == "validate") {
+                assertContains(call.args.windowed(2), listOf("--version-id", "draft-id"))
+                CommandResult(
+                    1,
+                    """{"checks":[{"id":"version.state.editable","severity":"error"}]}""",
+                    "",
+                )
+            } else CommandResult(0, """{"data":{"id":"draft-id"}}""", "")
+        }
+        assertFailsWith<AscError> {
+            Asc(config, commands, emptyMap())
+                .stage(MarketingVersion("26.09.02"), "build-id", "26.09.01", "Notes")
+        }
+    }
+
+    @Test
     fun `testability checks use read commands only`() {
         val commands = RecordingCommands()
         commands.respond = { call ->

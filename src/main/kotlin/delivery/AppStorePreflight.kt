@@ -60,8 +60,11 @@ class AppStorePreflight(
                 "Blocked: no App Store version has been released yet; release the first by hand"
             return lines
         }
-        apple.validateVersion(source.id)
-        lines += "Metadata source ${source.version} passed read-only validation"
+        // asc validate requires an editable version. Only the new draft goes through it in stage.
+        lines +=
+            if (apple.hasListingLocalizations(source.id))
+                "Read listing localizations from released version ${source.version}"
+            else "Blocked: released version ${source.version} has no listing localizations"
         return lines
     }
 }

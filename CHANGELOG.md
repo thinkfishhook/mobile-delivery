@@ -128,6 +128,12 @@ format. Releases use [Semantic Versioning](https://semver.org/).
   `Common Workflow`. The reporter accepts role `package` and finds a reusable workflow's job by
   its own name.
 
+### Fixed
+
+- App Store preflight reads the released version's listing localizations. Previously it asked
+  `asc validate` to check whether that live version could be submitted again, which failed
+  after the first release. Promotion still validates the new draft before submission.
+
 ### Removed
 
 - The retired Connector review prototype modules and their tests. Issues it published
