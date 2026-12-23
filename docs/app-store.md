@@ -15,7 +15,9 @@ It stays off until you turn it on.
     gh workflow run check-signing.yml -f operation=app-store-preflight
     ```
 
-    Review the blockers it reports.
+    Review the blockers it reports. Preflight reads the last release's listing localizations
+    to check that the source is available. It can do this even when there is no eligible
+    TestFlight build. Submission readiness is checked on the new draft during promotion.
 
 4. **Check the rest yourself:** the release schedule in `app-store-release.yml`, the receipt
    token's expiry, and that the candidate build kept its symbols.

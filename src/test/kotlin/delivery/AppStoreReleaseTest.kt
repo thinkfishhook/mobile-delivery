@@ -1198,6 +1198,53 @@ class AppStoreReleaseTest {
     }
 
     @Test
+    fun `preflight reads the live listing without asking whether it can be submitted again`() {
+        val store = released()
+        val commands = RecordingCommands()
+        commands.respond = { call ->
+            when (call.args.take(3)) {
+                listOf("asc", "localizations", "list") -> {
+                    assertContains(call.args.windowed(2), listOf("--version", "id-26.09.01"))
+                    CommandResult(
+                        0,
+                        """{"data":[{"attributes":{"locale":"en-US","description":"App"}}]}""",
+                        "",
+                    )
+                }
+                listOf("asc", "validate", "--app") ->
+                    CommandResult(
+                        1,
+                        """{"checks":[{"id":"version.state.editable","severity":"error"}]}""",
+                        "",
+                    )
+                else -> error("Unexpected command: ${call.args}")
+            }
+        }
+        val apple = Asc(config, commands, emptyMap())
+        val lines = AppStorePreflight(store.release(), apple, store.symbols()).verify()
+        assertContains(lines, "No eligible TestFlight build for App Store release")
+        assertContains(lines, "Read listing localizations from released version 26.09.01")
+        assertEquals(1, commands.calls.size)
+        assertTrue(store.apple.calls.isEmpty())
+    }
+
+    @Test
+    fun `preflight reports a missing listing and propagates a failed read`() {
+        val store = released()
+        store.build("405.1")
+        val commands = RecordingCommands()
+        commands.response("""{"data":[]}""")
+        commands.responses += CommandResult(1, "", "HTTP 503")
+        val apple = Asc(config, commands, emptyMap())
+        val preflight = AppStorePreflight(store.release(), apple, store.symbols())
+        val lines = preflight.verify()
+        assertContains(lines, "Would select 26.09.02/405.1")
+        assertContains(lines, "Blocked: released version 26.09.01 has no listing localizations")
+        assertEquals(503, assertFailsWith<AscError> { preflight.verify() }.status)
+        assertTrue(store.apple.calls.isEmpty())
+    }
+
+    @Test
     fun `preflight reports that the first release is made by hand instead of failing`() {
         val store = Store()
         store.build("405.1")

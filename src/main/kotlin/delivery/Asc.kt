@@ -338,9 +338,15 @@ class Asc(
                 )
             }
 
-    override fun validateVersion(id: String) {
-        call("validate", "--app", config.appId, "--version-id", id)
-    }
+    override fun hasListingLocalizations(versionId: String) =
+        call("localizations", "list", "--version", versionId, "--paginate")
+            .jsonObject
+            .getValue("data")
+            .jsonArray
+            .any {
+                val locale = it.jsonObject.getValue("attributes").jsonObject.getValue("locale")
+                !locale.jsonPrimitive.contentOrNull.isNullOrBlank()
+            }
 
     override fun createVersion(version: MarketingVersion) =
         call(

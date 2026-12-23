@@ -123,7 +123,7 @@ interface Apple {
 
     fun reviewSubmissions(): List<ReviewSubmission>
 
-    fun validateVersion(id: String)
+    fun hasListingLocalizations(versionId: String): Boolean
 
     fun createVersion(version: MarketingVersion): String
 
