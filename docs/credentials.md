@@ -159,9 +159,10 @@ Package reports an empty entry by its input, such as
 
 ### `IOS_EMBEDDED_PROFILES`
 
-A JSON object that maps each extension bundle ID declared in `embedded_targets` to its
-own App Store profile, base64. Create one profile per extension in the Apple Developer
-portal exactly as for `IOS_PROFILE_BASE64`, choosing the extension's bundle ID, such as a
+A JSON object that maps each bundle ID declared in `embedded_targets` to its own
+base64 App Store profile, including the [Watch companion and its extensions](build-files-and-extensions.md#sign-a-watch-companion).
+Create one profile per target in the Apple Developer
+portal exactly as for `IOS_PROFILE_BASE64`, choosing the target's bundle ID, such as a
 widget's `com.example.app.Widget` or a notification service's
 `com.example.app.Notification`, and the same Apple Distribution certificate. Store each
 as its own secret:

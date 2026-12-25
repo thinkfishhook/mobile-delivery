@@ -7,6 +7,9 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Sign a single-target Watch companion and its nested extensions alongside phone widgets.
+  Declare `watch_app` and `watch_extension` in `ios.embedded_targets`. Archive and IPA checks
+  verify each product in its expected container with a separate profile.
 - A documentation site built with MkDocs from `docs/`: why mobile-delivery works the way it
   does, a tour of how a change ships, a glossary, a decision record, setup and day-to-day guides,
   and references for the Common Workflow, `delivery.json`, the command line, actions and records.

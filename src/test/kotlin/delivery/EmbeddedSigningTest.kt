@@ -18,6 +18,25 @@ class EmbeddedSigningTest {
         )
 
     private val widget = """{"target":"Widget","bundle_id":"com.example.app.Widget"}"""
+    private val watch =
+        """{"target":"Watch","bundle_id":"com.example.app.watch","kind":"watch_app"}"""
+    private val complication =
+        """{"target":"Face","bundle_id":"com.example.app.watch.face","kind":"watch_extension"}"""
+
+    @Test
+    fun `watch extensions require a unique companion and keep their own bundle prefix`() {
+        configuration(watch)
+        configuration("$widget,$complication,$watch")
+        for (invalid in
+            listOf(
+                complication,
+                "$watch," + watch.replace("Watch", "Other").replace("app.watch", "app.other"),
+                "$watch," + complication.replace("watch.face", "other.face"),
+                watch.replace("app.watch", "other.watch"),
+            )) {
+            assertFailsWith<IllegalArgumentException> { configuration(invalid) }
+        }
+    }
 
     @Test
     fun `widget declaration accepts distinct targets and rejects duplicate names or bundle IDs`() {
@@ -42,6 +61,24 @@ class EmbeddedSigningTest {
             .replace("fixture-profile", "widget-profile")
     private val identity =
         SigningIdentity("fixture-profile", signer, mapOf(extension.bundleId to "widget-profile"))
+
+    private val companionHost by lazy { configuration("$widget,$watch,$complication") }
+    private val companionIdentity =
+        identity.copy(
+            embeddedProfiles =
+                identity.embeddedProfiles +
+                    mapOf(
+                        "com.example.app.watch" to "watch-profile",
+                        "com.example.app.watch.face" to "face-profile",
+                    )
+        )
+
+    private fun products(scenario: String) =
+        if (scenario.startsWith("watch")) companionHost else host
+
+    private fun signingIdentity(scenario: String) =
+        if (scenario.startsWith("watch")) companionIdentity else identity
+
     private val build
         get() = Build("source", MarketingVersion("26.11.01"), BuildNumber("9.1"), "workflow")
 
@@ -133,12 +170,43 @@ class EmbeddedSigningTest {
     }}"""
 
     @Test
+    fun `ordinary extensions keep their receipt format and a companion gets an application overlay in pbxproj`() {
+        assertEquals(
+            json.parseToJsonElement(widget),
+            json.encodeToJsonElement(ProvisionedTarget.serializer(), extension),
+        )
+        val doc =
+            json
+                .parseToJsonElement(
+                    legacyProject.replace("Widget", "Watch").replace("app-extension", "application")
+                )
+                .jsonObject
+        val settings =
+            appSigningProject(doc, configuration(watch), build, companionIdentity)
+                .getValue("objects")
+                .jsonObject
+                .getValue("widgetRelease")
+                .jsonObject
+                .getValue("buildSettings")
+                .jsonObject
+        assertEquals("watch-profile", settings.string("PROVISIONING_PROFILE_SPECIFIER"))
+    }
+
+    @Test
     fun `both formats archive with separate profiles and export mapping and reject invalid products before sealing`() =
         temp { directory ->
             for ((index, scenario) in
                 listOf(
                         "legacy",
                         "hierarchical",
+                        "watch",
+                        "watch-parent",
+                        "watch-misplaced",
+                        "watch-missing",
+                        "watch-build",
+                        "watch-profile",
+                        "watch-wrong-type",
+                        "undeclared-watch",
                         "archive-build",
                         "export-build",
                         "entitlements",
@@ -149,14 +217,26 @@ class EmbeddedSigningTest {
                     .withIndex()) {
                 val root = directory.resolve("case-$index").createDirectory()
                 val output = root.resolve("output").createDirectory()
-                val hierarchical = scenario == "hierarchical"
+                val hierarchical = scenario == "hierarchical" || scenario.startsWith("watch")
+                val host = products(scenario)
+                val identity = signingIdentity(scenario)
                 val project =
                     root
                         .resolve(host.ios.project)
                         .createDirectories()
                         .resolve(if (hierarchical) "project.xcproj" else "project.pbxproj")
                 val original =
-                    if (hierarchical) resource("signing/Example.xcodeproj/project.xcproj")
+                    if (scenario.startsWith("watch")) {
+                        val type =
+                            if (scenario == "watch-wrong-type") "app-extension" else "application"
+                        resource("signing/Example.xcodeproj/project.xcproj")
+                            .replace(
+                                """"targets": [""",
+                                """"targets": [
+                              {"name":"Watch","product-type":"$type"},
+                              {"name":"Face","product-type":"app-extension"},""",
+                            )
+                    } else if (hierarchical) resource("signing/Example.xcodeproj/project.xcproj")
                     else legacyProject
                 project.writeText(original)
                 val commands =
@@ -170,9 +250,13 @@ class EmbeddedSigningTest {
                         }
                     }
                 val signing =
-                    Signing(host.copy(testFlightInternalOnly = hierarchical), commands, emptyMap())
+                    Signing(
+                        host.copy(testFlightInternalOnly = scenario == "hierarchical"),
+                        commands,
+                        emptyMap(),
+                    )
                 val delivery = build
-                if (scenario in setOf("legacy", "hierarchical")) {
+                if (scenario in setOf("legacy", "hierarchical", "watch")) {
                     signing.archiveWithIdentity(root, output, delivery, identity)
                     assertNotNull(delivery.ipaSha256)
                     signing.verifyIpa(output.resolve("ExampleApp.ipa"), build)
@@ -184,22 +268,37 @@ class EmbeddedSigningTest {
                         failure.message.orEmpty(),
                         when (scenario) {
                             "archive-build",
+                            "watch-build",
                             "export-build" -> "version/build"
+                            "watch-wrong-type" -> "Watch application target"
+                            "watch-parent" -> "WKCompanionAppBundleIdentifier"
+                            "watch-misplaced" -> "location"
                             "entitlements" -> "signing entitlements"
                             "signer" -> "signing certificate"
-                            "profile" -> "embedded provisioning profile"
-                            else -> "embedded extensions"
+                            "profile",
+                            "watch-profile" -> "embedded provisioning profile"
+                            else -> "embedded products"
                         },
                     )
                     assertNull(delivery.ipaSha256)
-                    if (scenario == "archive-build")
+                    if (
+                        scenario in
+                            setOf(
+                                "archive-build",
+                                "watch-build",
+                                "watch-parent",
+                                "watch-wrong-type",
+                            )
+                    )
                         assertFalse(output.resolve("ExportOptions.plist").exists())
                 }
                 assertEquals(original, project.readText())
             }
         }
 
-    private fun assertOverlay(project: Path, hierarchical: Boolean) {
+    private fun assertOverlay(project: Path, hierarchical: Boolean, scenario: String) {
+        val host = products(scenario)
+        val identity = signingIdentity(scenario)
         val doc = json.parseToJsonElement(project.readText()).jsonObject
         for ((i, target) in host.provisioningTargets.withIndex()) {
             val settings =
@@ -253,6 +352,34 @@ class EmbeddedSigningTest {
             if (wrongBuild) "7" else "9.1",
             profile,
         )
+        if (scenario.startsWith("watch") || scenario == "undeclared-watch") {
+            val companion = app.resolve("Watch/Companion.app")
+            val id = "com.example.app.watch"
+            fun xml(bundle: String, uuid: String) =
+                neutralProfileXml.replace(config.bundleId, bundle).replace("fixture-profile", uuid)
+            writeBundle(companion, id, "9.1", xml(id, "watch-profile"))
+            val plist = companion.resolve("Info.plist")
+            val phone = if (scenario == "watch-parent") "wrong" else host.bundleId
+            plist.writeText(
+                plist
+                    .readText()
+                    .replace(
+                        "</dict>",
+                        "<key>WKCompanionAppBundleIdentifier</key><string>$phone</string></dict>",
+                    )
+            )
+            if (!archive && scenario == "watch-missing") return
+            val parent = if (!archive && scenario == "watch-misplaced") app else companion
+            val number = if (archive && scenario == "watch-build") "7" else "9.1"
+            val uuid =
+                if (!archive && scenario == "watch-profile") "other-profile" else "face-profile"
+            writeBundle(
+                parent.resolve("PlugIns/Face.appex"),
+                "$id.face",
+                number,
+                xml("$id.face", uuid),
+            )
+        }
     }
 
     private fun export(output: Path, scenario: String) {
@@ -263,7 +390,7 @@ class EmbeddedSigningTest {
             options["testFlightInternalTestingOnly"],
         )
         assertEquals(
-            identity.profiles(host),
+            signingIdentity(scenario).profiles(products(scenario)),
             options.getValue("provisioningProfiles").jsonObject.mapValues {
                 it.value.jsonPrimitive.content
             },
@@ -291,7 +418,7 @@ class EmbeddedSigningTest {
         val exported = ".xcarchive/" !in bundle.toString()
         when {
             args.take(3) == listOf("asc", "xcode", "archive") -> {
-                assertOverlay(project, hierarchical)
+                assertOverlay(project, hierarchical, scenario)
                 stage(
                     output.resolve("ExampleApp.xcarchive/Products/Applications/Host.app"),
                     scenario,
@@ -312,7 +439,9 @@ class EmbeddedSigningTest {
             "--entitlements" in args -> {
                 val id =
                     if (exported && isWidget && scenario == "entitlements") "wrong"
-                    else if (isWidget) extension.bundleId else host.bundleId
+                    else
+                        parsePlist(bundle.resolve("Info.plist").readText())
+                            .string("CFBundleIdentifier")
                 return """<plist><dict><key>application-identifier</key><string>${host.teamId}.$id</string><key>com.apple.developer.team-identifier</key><string>${host.teamId}</string></dict></plist>"""
             }
             args.any { it.startsWith("--extract-certificates=") } -> {

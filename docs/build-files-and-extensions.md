@@ -127,6 +127,29 @@ profile, signed with the same Apple Distribution identity as the host app.
 To check archive and export on your Mac with an existing identity, see
 [Archive locally](local-archive.md#apps-with-embedded-extensions).
 
+## Sign a Watch companion
+
+Use the phone app's archive scheme. Keep the [single-target Watch app](https://developer.apple.com/documentation/technotes/tn3157-updating-your-watchos-project-for-swiftui-and-widgetkit)
+inside the phone app and the complication inside the Watch app. Declare each target in
+the same Xcode project and add it to `ios.embedded_targets`.
+
+```json
+[
+  { "target": "Widget", "bundle_id": "com.example.app.Widget" },
+  { "target": "Watch", "bundle_id": "com.example.app.watch", "kind": "watch_app" },
+  { "target": "Face", "bundle_id": "com.example.app.watch.face", "kind": "watch_extension" }
+]
+```
+
+The default `extension` goes in the phone's `PlugIns`. One optional `watch_app` goes in
+`Watch/*.app` and must identify the phone in `WKCompanionAppBundleIdentifier`. Each
+`watch_extension` goes in that companion's `PlugIns`. Prefix the Watch bundle ID with
+the phone's ID and each Watch extension's ID with the companion's ID, separated by a dot.
+
+Supply a separate profile for every embedded target in `IOS_EMBEDDED_PROFILES` as above.
+The engine checks the location, identifier, version, build, signing identity, signing
+entitlements and profile of every declared product in both the archive and the exported IPA.
+
 ## Restrict a build to internal testers
 
 By default a TestFlight build can later go to external testers or the App Store. To restrict

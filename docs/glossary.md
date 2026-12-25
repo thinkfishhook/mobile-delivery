@@ -13,6 +13,7 @@ known ones.
 | Split workflows | The older setup the Common Workflow replaces: an app's own `ci.yml`, which verifies and packages in one job, and `testflight-deploy.yml`, which uploads afterwards. Both call mobile-delivery actions step by step. Still supported. |
 | Caller | The workflow file in an app's repository that calls the Common Workflow or a mobile-delivery action. |
 | Pin | The full 40-character commit SHA a caller uses for every mobile-delivery workflow and action, such as `@6d6208df…`, usually followed by the version as a comment. |
+| Watch companion | A watchOS app embedded in the phone app. Declare it as `watch_app` and any extensions inside it as `watch_extension` in [embedded targets](build-files-and-extensions.md#sign-a-watch-companion). |
 | Reconcile deliveries | The scheduled workflow (`reconcile.yml`) that compares TestFlight with the receipts and the ledger, writes missing receipts, and opens or closes issues. Its `audit` operation also checks that every receipt points at the right commit. Formerly called maintenance, with a `sweep` operation. |
 | Check signing | The dispatch-only workflow (`check-signing.yml`) that verifies the certificate and profiles without building (`verify-signing`), or checks App Store readiness (`app-store-preflight`). |
 | App Store release | The scheduled workflow that submits the newest eligible build for App Review and releases it. |

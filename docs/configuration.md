@@ -68,7 +68,7 @@ Configuration is strict:
 | `scheme` | Yes | The scheme Package archives. It must be shared. |
 | `target` | Yes | The application target whose Release configuration is signed for distribution. |
 | `name` | Yes | File name for the archive and IPA. |
-| `embedded_targets` | No | Extensions to sign: `[{ "target": "WidgetExtension", "bundle_id": "com.example.app.Widget" }]`. See [Sign an embedded extension](build-files-and-extensions.md#sign-an-embedded-extension). |
+| `embedded_targets` | No | [Extensions](build-files-and-extensions.md#sign-an-embedded-extension) and [Watch companions](build-files-and-extensions.md#sign-a-watch-companion) to sign. Each entry has `target`, `bundle_id` and an optional `kind` (`extension` by default, `watch_app` or `watch_extension`). |
 
 Every bundle ID must be unique, and every target listed once.
 

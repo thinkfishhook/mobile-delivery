@@ -92,9 +92,10 @@ flow and failure boundaries; they do not substitute for an actual signed app arc
 
 ## Apps with embedded extensions
 
-For each declared extension, add one `--extension-profile BUNDLE_ID=PATH` pair to the
+For each embedded target, including a [Watch companion and its extensions](build-files-and-extensions.md#sign-a-watch-companion),
+add one `--extension-profile BUNDLE_ID=PATH` pair to the
 invocation above. For example, add
 `--extension-profile com.example.WidgetHost.Widget=/path/to/Widget.mobileprovision`.
 Use the same distribution identity for every profile. The command checks the app and
-its extensions in both the archive and exported IPA, including their version, build,
+its embedded products in both the archive and exported IPA, including their version, build,
 entitlements, signing certificate and embedded profile.
