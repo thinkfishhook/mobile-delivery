@@ -72,6 +72,7 @@ nav:
   - Set up an app:
       - Adopt the Common Workflow: adopt.md
       - Delivery credentials: credentials.md
+      - Provisioning profiles: provisioning.md
       - Build files and app extensions: build-files-and-extensions.md
       - Release to the App Store: app-store.md
       - Move from split workflows: migrate.md

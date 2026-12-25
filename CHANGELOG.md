@@ -7,6 +7,10 @@ format. Releases use [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Discover provisioning profiles from Apple during Check signing and packaging. The product
+  team owns renewal and capability changes. Each bundle must match one active manual App
+  Store profile and the package manifest records its UUID. Explicit profile sets remain
+  supported. See [Provisioning profiles](https://thinkfishhook.github.io/mobile-delivery/provisioning/).
 - Sign a single-target Watch companion and its nested extensions alongside phone widgets.
   Declare `watch_app` and `watch_extension` in `ios.embedded_targets`. Archive and IPA checks
   verify each product in its expected container with a separate profile.

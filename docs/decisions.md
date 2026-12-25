@@ -234,6 +234,21 @@ credential it needs is set before it reserves anything.
 
 **Replaced:** the `credential-scope` input and repository secrets.
 
+### D25. Read profiles from Apple
+
+*December 25. Active.*
+
+Product teams own their signing prerequisites. Fish Hook manages distribution identities and
+API access. Apple is the source of truth for provisioning profiles. Mobile Delivery discovers
+and validates one profile per bundle at signing time and records its UUID with the build.
+Only the product team changes App IDs, capabilities and profiles. Discovery stops on ambiguity.
+
+This replaces copying profiles into GitHub as the default. Renewing a profile used to require
+a second update in GitHub. Combining a phone widget, Watch app and complication can also exceed
+GitHub's per-secret size limit. Reading Apple's current profiles avoids both problems.
+[Explicit profile inputs](provisioning.md#keep-explicit-profiles) remain available for teams
+that need to select particular profiles or verify signing offline.
+
 ## Review
 
 ### D22. AI review advises; a hold blocks promotion

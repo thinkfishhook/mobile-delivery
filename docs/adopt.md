@@ -116,13 +116,14 @@ gh variable set IOS_APPSTORE_ENABLED --body false
 ```
 
 In the repository's **Settings** > **Environments** > **ios-delivery**, limit
-**Deployment branches** to your delivery branch alone. Then store the seven credentials as
-[Delivery credentials](credentials.md) describes. You'll need:
+**Deployment branches** to your delivery branch alone. Then store the six core credentials as
+[Delivery credentials](credentials.md) describes. Prepare these items before the first run.
 
-- an App Store Connect API key;
-- an Apple Distribution certificate, exported as a `.p12`, and its password;
-- an App Store provisioning profile;
-- a fine-grained GitHub token for receipts.
+- An App Store Connect API key with access to Certificates, Identifiers & Profiles.
+- An Apple Distribution certificate, exported as a `.p12`, and its password.
+- [One manual App Store profile per target](provisioning.md) registered with Apple.
+  Leave the profile inputs out for discovery.
+- A fine-grained GitHub token for receipts.
 
 ## 6. Check the setup
 

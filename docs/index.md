@@ -31,6 +31,7 @@ one pin bump upgrades them all.
 - **New to the project?** Read [Why mobile-delivery](why.md), then
   [How a change ships](how-it-works.md).
 - **Setting up an app?** Follow [Adopt the Common Workflow](adopt.md).
+- **Managing signing?** See [who owns provisioning profiles](provisioning.md).
 - **Something is red?** See [When something is red](when-red.md).
 - **Looking up a word?** Every message uses the [Glossary](glossary.md)'s terms.
 

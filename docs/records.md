@@ -121,6 +121,10 @@ never closes an issue.
 
 ## Evidence
 
+New signed packages record `profile_uuids` in `manifest.json`. The keys are bundle IDs and
+the values identify the exact provisioning profiles used. Older packages can omit the field.
+See [Provisioning profiles](provisioning.md) for the selection rules.
+
 | Where | What | Kept |
 | --- | --- | --- |
 | `build/pipeline/<stage>` | A stage's logs, test reports, `result.json` | 90 days, as a run artifact |

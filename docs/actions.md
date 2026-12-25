@@ -37,7 +37,7 @@ The Common Workflow calls these. Apps don't.
 | `signoff-check` | `github-token` | Outputs `signed-off` |
 | `commit-stage` | `github-token` | Runs the Commit stage, or passes a signed-off commit; outputs `signed-off`, `configuration` |
 | `acceptance-stage` | | Runs the Acceptance stage; outputs `configuration` |
-| `package` | `branch`*, `delivery-enabled`*, `github-token`, `asc-key-id`*, `asc-issuer-id`*, `asc-private-key`*, `distribution-p12`*, `distribution-p12-password`*, `provisioning-profile`*, `build-files`, `embedded-profiles`, `commit-configuration`*, `acceptance-configuration`* | Package |
+| `package` | `branch`*, `delivery-enabled`*, `github-token`, `asc-key-id`*, `asc-issuer-id`*, `asc-private-key`*, `distribution-p12`*, `distribution-p12-password`*, `provisioning-profile`, `build-files`, `embedded-profiles`, `commit-configuration`*, `acceptance-configuration`* | Package |
 | `deploy-internal` | `branch`*, `delivery-enabled`*, `github-token`, `asc-key-id`*, `asc-issuer-id`*, `asc-private-key`*, `receipt-token`* | Deploy internal |
 | `report-failure` | `role`* (`ci`, `package` or `deploy`), `operation-job`*, `integration-branch`*, `github-token` | Files, updates or closes the job's issue |
 
@@ -64,8 +64,8 @@ supported.
 | `testflight` | `branch`*, `dispatch` (`deliver` or `retry`), `delivery-enabled`*, the App Store Connect key, the signing inputs, `receipt-token`*, `embedded-profiles`, `github-token` | The legacy all-in-one action. No `build-files`. |
 | `select-xcode` | | Selects the configured Xcode for the caller's later steps |
 
-The signing inputs are `distribution-p12`, `distribution-p12-password` and
-`provisioning-profile`. The [examples](https://github.com/thinkfishhook/mobile-delivery/tree/trunk/examples)
+Signing requires `distribution-p12` and `distribution-p12-password`. [Profile discovery](provisioning.md)
+uses the team key. Explicit mode also takes `provisioning-profile` and any `embedded-profiles`. The [examples](https://github.com/thinkfishhook/mobile-delivery/tree/trunk/examples)
 directory has complete split setups: `quickstart` (marked templates), `xcode`, `kmp` (Kotlin
 Multiplatform) and `legacy`.
 
