@@ -48,9 +48,10 @@ internal fun missingCredentials(
     config: DeliveryConfig,
     env: Map<String, String>,
 ): List<String> {
+    val discover = job == DeliveryJob.PACKAGE && config.ios.discoverProfiles(env)
     val named =
         when (job) {
-            DeliveryJob.PACKAGE -> appleSecrets + signingSecrets
+            DeliveryJob.PACKAGE -> appleSecrets + if (discover) identitySecrets else signingSecrets
             DeliveryJob.DEPLOY_INTERNAL -> appleSecrets + "IOS_RECEIPT_TOKEN"
         }
     val missing = named.filter { env[it].isNullOrBlank() }.map { "`$it`" }
@@ -65,7 +66,7 @@ internal fun missingCredentials(
         entries(
             "IOS_EMBEDDED_PROFILES",
             env[EMBEDDED_PROFILES],
-            config.ios.embeddedTargets.map { it.bundleId },
+            if (discover) emptyList() else config.ios.embeddedTargets.map { it.bundleId },
             "extension profiles",
         )
 }

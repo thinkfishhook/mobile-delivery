@@ -20,6 +20,7 @@ private constructor(
     val provisioningProfile: ProvisioningProfile,
     val embedded: Map<String, ProfileInput>,
     val commonCertificates: Set<String>,
+    val discovered: Boolean,
 ) {
     companion object {
         private fun invalidP12() =
@@ -36,13 +37,11 @@ private constructor(
             env: Map<String, String>,
             temp: Path,
         ): SigningInputs {
-            val names =
-                listOf(
-                    "IOS_DISTRIBUTION_P12_BASE64",
-                    "IOS_DISTRIBUTION_P12_PASSWORD",
-                    "IOS_PROFILE_BASE64",
-                )
-            names.forEach { require(!env[it].isNullOrBlank()) { missingSecret(it) } }
+            val discover = config.ios.discoverProfiles(env)
+            val names = listOf("IOS_DISTRIBUTION_P12_BASE64", "IOS_DISTRIBUTION_P12_PASSWORD")
+            (names + if (discover) appleSecrets else setOf("IOS_PROFILE_BASE64")).forEach {
+                require(!env[it].isNullOrBlank()) { missingSecret(it) }
+            }
             val p12 =
                 try {
                     Base64.getDecoder().decode(env.getValue(names[0]))
@@ -104,15 +103,6 @@ private constructor(
                         )
                     }
                 }
-            val profile = Base64.getDecoder().decode(env.getValue(names[2]))
-            val file = temp.resolve("app.mobileprovision").apply { writeBytes(profile) }
-            val plist =
-                parsePlist(
-                    commands.run(
-                        listOf("security", "cms", "-D", "-i", file.toString()),
-                        env = buildEnvironment(env),
-                    )
-                )
             val identities =
                 store
                     .aliases()
@@ -121,11 +111,37 @@ private constructor(
                     .mapNotNull { store.getCertificate(it) as? X509Certificate }
                     .map { digest(it.encoded, "SHA-1").uppercase() }
                     .toSet()
-            val host = validateProfile(plist, config, now, identities)
-            val embedded = readEmbeddedProfiles(config, commands, env, temp, identities)
+            val profile: ByteArray
+            val plist: PlistDict
+            val host: ProvisioningProfile
+            val embedded: Map<String, ProfileInput>
+            if (discover) {
+                val resolved = ProfileDiscovery(config, commands, env, identities, temp).resolve()
+                val phone = resolved.getValue(config.bundleId)
+                profile = phone.input.bytes
+                plist = phone.plist
+                host = phone.input.decoded
+                embedded = (resolved - config.bundleId).mapValues { it.value.input }
+            } else {
+                profile = Base64.getDecoder().decode(env.getValue("IOS_PROFILE_BASE64"))
+                val file = temp.resolve("app.mobileprovision").apply { writeBytes(profile) }
+                plist =
+                    parsePlist(
+                        commands.run(
+                            listOf("security", "cms", "-D", "-i", file.toString()),
+                            env = buildEnvironment(env),
+                        )
+                    )
+                host = validateProfile(plist, config, now, identities)
+                embedded = readEmbeddedProfiles(config, commands, env, temp, identities)
+            }
             var common = host.certificates.intersect(identities)
             for (target in config.ios.embeddedTargets) {
                 common = common.intersect(embedded.getValue(target.bundleId).decoded.certificates)
+                if (common.isEmpty() && discover)
+                    throw OwnerAction(
+                        "No common distribution certificate for ${target.bundleId}. Use a single signing identity for all targets."
+                    )
                 if (common.isEmpty())
                     throw embeddedProfileProblem(
                         target,
@@ -139,6 +155,7 @@ private constructor(
                 host,
                 embedded,
                 if (embedded.isEmpty()) host.certificates else common,
+                discover,
             )
         }
     }

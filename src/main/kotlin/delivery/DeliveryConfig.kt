@@ -51,6 +51,12 @@ data class ProvisionedTarget(
 )
 
 @Serializable
+enum class ProfileSource {
+    @SerialName("discover") DISCOVER,
+    @SerialName("explicit") EXPLICIT,
+}
+
+@Serializable
 data class XcodeApp(
     // The .xcodeproj holding the app target; its signing is overlaid for the archive.
     val project: String,
@@ -62,6 +68,9 @@ data class XcodeApp(
     // File name for the archive and IPA.
     val name: String,
     @SerialName("embedded_targets") val embeddedTargets: List<ProvisionedTarget> = emptyList(),
+    @SerialName("profile_source")
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val profileSource: ProfileSource? = null,
 )
 
 // A test a stage leaves out until it is fixed: `Target/Class` or `Target/Class/method`.
@@ -280,21 +289,27 @@ data class DeliveryConfig(
             val name = env["DELIVERY_CONFIG"]?.takeIf { it.isNotBlank() } ?: DEFAULT_PATH
             val path = root.resolve(name)
             val text = if (path.exists()) path.readText() else null
-            val buildEnvironment =
-                text
-                    ?.let {
-                        runCatching { json.decodeFromString<DeliveryConfig>(it).buildEnvironment }
-                            .getOrDefault(emptyList())
-                    }
-                    .orEmpty()
+            val parsed = text?.let {
+                runCatching { json.decodeFromString<DeliveryConfig>(it) }.getOrNull()
+            }
             val problems =
                 (text?.let(::configurationProblems) ?: listOf("configuration file is missing"))
                     .map { "$name: $it" } +
-                    (mode?.let { workflowProblems(it, env, buildEnvironment) } ?: emptyList())
+                    (mode?.let {
+                        workflowProblems(
+                            it,
+                            env,
+                            parsed?.buildEnvironment.orEmpty(),
+                            parsed?.ios?.profileSource,
+                        )
+                    } ?: emptyList())
             require(problems.isEmpty()) { problems.joinToString("\n", "Configuration problems:\n") }
-            return json.decodeFromString<DeliveryConfig>(
-                requireNotNull(text) { "Expected delivery configuration at $path; file is missing" }
-            )
+            return parsed
+                ?: json.decodeFromString<DeliveryConfig>(
+                    requireNotNull(text) {
+                        "Expected delivery configuration at $path; file is missing"
+                    }
+                )
         }
     }
 }

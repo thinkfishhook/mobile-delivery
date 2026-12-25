@@ -100,8 +100,14 @@ internal fun runTask(
     }
     val config = DeliveryConfig.load(root, env, mode)
     when (mode) {
-        "validate" ->
+        "validate" -> {
+            if (env["DELIVERY_OPERATION"] == "verify-signing") {
+                env["GITHUB_OUTPUT"]?.let {
+                    Path.of(it).appendText("discover=${!credentialPresence(env).hasProfiles()}\n")
+                }
+            }
             println("Delivery configuration, inputs, variables and secret presence validated.")
+        }
         "setupAndroid" -> setupAndroid(root, config, commands, env)
         "selectXcode" -> selectXcode(config, commands, env)
         "verifySigning" ->

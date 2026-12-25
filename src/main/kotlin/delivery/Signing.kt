@@ -24,6 +24,7 @@ data class SigningIdentity(
     val profile: String,
     val certificate: String,
     val embeddedProfiles: Map<String, String> = emptyMap(),
+    val discovered: Boolean = false,
 ) {
     fun profiles(config: DeliveryConfig) = embeddedProfiles + (config.bundleId to profile)
 }
@@ -183,8 +184,17 @@ class Signing(
                     decoded.uuid,
                     matches.single(),
                     inputs.embedded.mapValues { it.value.decoded.uuid },
+                    inputs.discovered,
                 )
-            if (diagnostic) return action(identity)
+            if (diagnostic) {
+                identity.profiles(config).forEach { (bundle, uuid) ->
+                    require(Regex("[A-Za-z0-9-]+").matches(uuid)) {
+                        "Invalid provisioning profile UUID"
+                    }
+                    println("Verified provisioning profile for $bundle ($uuid)")
+                }
+                return action(identity)
+            }
             security(
                 "set-key-partition-list",
                 "-S",
@@ -242,6 +252,7 @@ class Signing(
                     if (files.symbols == null) "Archive contained no dSYMs" else null,
                 preparation = build.preparation,
                 testFlightInternalOnly = config.testFlightInternalOnly,
+                profileUuids = identity.profiles(config),
             )
         writeArchiveEvidence(output, build)
         output.resolve(files.ipa.name)
@@ -320,6 +331,7 @@ class Signing(
                             diagnostics,
                             config.provisioningTargets.first(),
                             config.provisioningTargets,
+                            identity.discovered,
                         )
                         ?.let { throw it }
                     if (private)

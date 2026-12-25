@@ -3,6 +3,7 @@ package delivery
 import java.nio.file.Path
 import kotlin.io.path.*
 import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
@@ -22,6 +23,10 @@ data class ArtifactManifest(
     val storageWorkflow: String? = null,
     val preparation: Preparation? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER) val testFlightInternalOnly: Boolean = false,
+    // Evidence only. Old manifests and reruns need no access to today's profiles.
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("profile_uuids")
+    val profileUuids: Map<String, String> = emptyMap(),
 ) {
     init {
         require(schema in 1..2) { "$artifactName manifest: expected schema 1 or 2; found $schema" }

@@ -176,6 +176,10 @@ internal class CompositeChecks {
             }
             val finish = steps.indexOfFirst { phase(it) == "finishRun" }
             if (action == "reconcile") {
+                val signingEnv = yamlMapping(steps.single { phase(it) == "verifySigning" }["env"])
+                require(appleSecrets.all { it in signingEnv }) {
+                    "$file: Check signing needs guarded team credentials for discovery"
+                }
                 require(
                     steps.any {
                         artifact(it) &&
@@ -373,6 +377,16 @@ internal class CompositeChecks {
                 }
             } else {
                 sources.forEach { source ->
+                    if (phase == "verifySigning" && bindings[source] in appleSecrets) {
+                        require(
+                            key == bindings[source] &&
+                                value ==
+                                    "\${{ steps.validation.outputs.discover == 'true' && inputs.$source || '' }}"
+                        ) {
+                            "$location: team credentials are only for discovery"
+                        }
+                        return@forEach
+                    }
                     val allowed =
                         when (source) {
                             "github-token" -> githubPhases
