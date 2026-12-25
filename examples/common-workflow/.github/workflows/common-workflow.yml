@@ -32,8 +32,9 @@ jobs:
       ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
       IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
       IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
-      IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+      # Discovery reads profiles from Apple. For explicit mode, supply the whole set.
+      # IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
       IOS_RECEIPT_TOKEN: ${{ secrets.IOS_RECEIPT_TOKEN }}
       # Optional, as the ci action's build-files and embedded-profiles inputs:
       # IOS_BUILD_FILES: '{"SDK_PLIST":"${{ secrets.SDK_PLIST_BASE64 }}"}'
-      # IOS_EMBEDDED_PROFILES: '{"com.example.app.Widget":"${{ secrets.IOS_WIDGET_PROFILE_BASE64 }}"}'
+      # IOS_EMBEDDED_PROFILES: ${{ secrets.IOS_EMBEDDED_PROFILES }}

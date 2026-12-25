@@ -35,7 +35,7 @@ There's nothing to roll back.
 A headline that starts with `Owner action:` is something only you can fix, such as:
 
 - a missing or empty secret in `ios-delivery`;
-- a provisioning profile that lacks a capability the app now uses;
+- [profile discovery](provisioning.md#resolve-an-owner-action) found no unique match, or a profile lacks a capability the app now uses.
 - a delivery switch that isn't exactly `true` or `false`;
 - a setting in `.github/delivery.json` that contradicts the Common Workflow.
 

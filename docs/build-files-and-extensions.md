@@ -84,29 +84,36 @@ profile, signed with the same Apple Distribution identity as the host app.
 2. **Create a profile** for each extension's bundle ID in the Apple Developer portal, exactly as
    for the host's profile. See [`IOS_EMBEDDED_PROFILES`](credentials.md#ios_embedded_profiles).
 
-3. **Store each profile** as its own secret in `ios-delivery`:
+3. **Use [profile discovery](provisioning.md)** for the host and all embedded targets. The
+   team key reads the profiles from Apple. Skip to step 6 unless you need explicit profiles.
+
+4. **For explicit signing only**, store the host and embedded profiles. A composite step
+   in a job with environment access can use individual secrets.
 
     ```bash
     base64 < Widget.mobileprovision | tr -d '\n' | gh secret set IOS_WIDGET_PROFILE_BASE64 --env ios-delivery
     ```
 
-4. **Pass a JSON object** that maps each bundle ID to its profile:
+5. **Pass a JSON object** that maps each bundle ID to its profile:
 
     === "Common Workflow"
 
-        In `common-workflow.yml`:
+        Pass the full JSON object through a matching `IOS_EMBEDDED_PROFILES` environment
+        secret in both the reusable caller and Check signing. The calling job cannot declare
+        an environment to assemble separate environment secrets. In `common-workflow.yml`
 
         ```yaml
         secrets:
           # …the named delivery secrets
-          IOS_EMBEDDED_PROFILES: '{"com.example.app.Widget":"${{ secrets.IOS_WIDGET_PROFILE_BASE64 }}"}'
+          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+          IOS_EMBEDDED_PROFILES: ${{ secrets.IOS_EMBEDDED_PROFILES }}
         ```
 
         And in `check-signing.yml`, under the `reconcile` step's `with:`:
 
         ```yaml
-        embedded-profiles: |
-          {"com.example.app.Widget":"${{ secrets.IOS_WIDGET_PROFILE_BASE64 }}"}
+        provisioning-profile: ${{ secrets.IOS_PROFILE_BASE64 }}
+        embedded-profiles: ${{ secrets.IOS_EMBEDDED_PROFILES }}
         ```
 
     === "Split workflows"
@@ -114,11 +121,11 @@ profile, signed with the same Apple Distribution identity as the host app.
         Add under `with:` on the `ci`, `testflight-deploy` and `reconcile` steps:
 
         ```yaml
-        embedded-profiles: |
-          {"com.example.app.Widget":"${{ secrets.IOS_WIDGET_PROFILE_BASE64 }}"}
+        provisioning-profile: ${{ secrets.IOS_PROFILE_BASE64 }}
+        embedded-profiles: ${{ secrets.IOS_EMBEDDED_PROFILES }}
         ```
 
-5. **Check the profiles** without building:
+6. **Check the profiles** without building:
 
     ```bash
     gh workflow run check-signing.yml -f operation=verify-signing
@@ -146,7 +153,8 @@ The default `extension` goes in the phone's `PlugIns`. One optional `watch_app` 
 `watch_extension` goes in that companion's `PlugIns`. Prefix the Watch bundle ID with
 the phone's ID and each Watch extension's ID with the companion's ID, separated by a dot.
 
-Supply a separate profile for every embedded target in `IOS_EMBEDDED_PROFILES` as above.
+Register a separate profile for every embedded target in Apple Developer. Discovery reads all of them.
+With explicit signing, supply each embedded profile in `IOS_EMBEDDED_PROFILES` as above.
 The engine checks the location, identifier, version, build, signing identity, signing
 entitlements and profile of every declared product in both the archive and the exported IPA.
 

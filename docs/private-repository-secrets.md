@@ -79,6 +79,7 @@ gh secret set ASC_ISSUER_ID --repo "$repo"
 gh secret set ASC_PRIVATE_KEY --repo "$repo" < AuthKey.p8
 base64 < distribution.p12 | tr -d '\n' | gh secret set IOS_DISTRIBUTION_P12_BASE64 --repo "$repo"
 gh secret set IOS_DISTRIBUTION_P12_PASSWORD --repo "$repo"
+# Only when using explicit profiles instead of discovery
 base64 < App.mobileprovision | tr -d '\n' | gh secret set IOS_PROFILE_BASE64 --repo "$repo"
 gh secret set IOS_RECEIPT_TOKEN --repo "$repo"
 ```

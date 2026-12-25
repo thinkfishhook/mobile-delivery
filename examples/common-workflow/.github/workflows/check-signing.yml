@@ -27,4 +27,6 @@ jobs:
           receipt-token: ${{ secrets.IOS_RECEIPT_TOKEN }}
           distribution-p12: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
           distribution-p12-password: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
-          provisioning-profile: ${{ secrets.IOS_PROFILE_BASE64 }}
+          # Explicit profiles only. A job with the environment may compose this input.
+          # provisioning-profile: ${{ secrets.IOS_PROFILE_BASE64 }}
+          # embedded-profiles: '{"com.example.app.Widget":"${{ secrets.IOS_WIDGET_PROFILE_BASE64 }}"}'

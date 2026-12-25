@@ -36,7 +36,6 @@ jobs:
       ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
       IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
       IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
-      IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
       IOS_RECEIPT_TOKEN: ${{ secrets.IOS_RECEIPT_TOKEN }}
 ```
 
@@ -81,10 +80,11 @@ internal check them before reserving anything.
 | Secret | Read by |
 | --- | --- |
 | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY` | Package, Deploy internal |
-| `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD`, `IOS_PROFILE_BASE64` | Package |
+| `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD` | Package |
+| `IOS_PROFILE_BASE64` | Package with explicit profiles only |
 | `IOS_RECEIPT_TOKEN` | Deploy internal |
 | `IOS_BUILD_FILES` | Package, when `build_files` is declared |
-| `IOS_EMBEDDED_PROFILES` | Package, when `embedded_targets` is declared |
+| `IOS_EMBEDDED_PROFILES` | Package with explicit profiles and embedded targets |
 
 [Delivery credentials](credentials.md) says what each one is and how to store it.
 
@@ -137,13 +137,13 @@ Package needs both stages. Before reserving anything it:
 
 1. checks that this is a push to `branch` and that the delivery switch is `true`;
 2. checks that every credential it binds is set, including each declared build file and
-   extension profile, and that base64 entries decode;
+   explicit extension profile, and that base64 entries decode;
 3. asks the Actions API for this run's jobs, and requires both stages to have concluded `success`
    on this exact commit, in the newest attempt that ran them, with the same configuration digest
    Package builds from. `needs:` alone is not trusted;
 4. checks that the commit is still the tip of `branch`. If not, it reports `skipped: superseded`.
 
-It then reserves a build number, archives, signs and seals the package, and keeps it for 14 days.
+It then reserves a build number, [resolves the signing profiles](provisioning.md), archives, signs and seals the package, and keeps it for 14 days.
 
 Deploy internal uploads only the package this run sealed, found in the ledger by this run's
 identity. It checks again that the commit is still the branch tip right before uploading, adds
@@ -188,8 +188,8 @@ which job reads it, where to get it and how to store it.
   engine refuses a Package or Deploy internal run that is not a push to the delivery branch.
 - **Add each named secret to the environment:** `ASC_KEY_ID`, `ASC_ISSUER_ID`,
   `ASC_PRIVATE_KEY`, `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD`,
-  `IOS_PROFILE_BASE64` and `IOS_RECEIPT_TOKEN`, plus the secrets the caller composes into
-  `IOS_BUILD_FILES` and `IOS_EMBEDDED_PROFILES`.
+  and `IOS_RECEIPT_TOKEN`. Add `IOS_BUILD_FILES` for app-specific files. Only explicit signing
+  needs `IOS_PROFILE_BASE64` and, for embedded targets, `IOS_EMBEDDED_PROFILES`.
 - **Reconcile deliveries, Check signing, App Store release and App Store rollout** read the same
   keys, so their jobs declare the same environment.
 - **Pass each secret by name.** GitHub requires that for a reusable workflow. An environment

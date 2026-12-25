@@ -16,6 +16,7 @@ known ones.
 | Watch companion | A watchOS app embedded in the phone app. Declare it as `watch_app` and any extensions inside it as `watch_extension` in [embedded targets](build-files-and-extensions.md#sign-a-watch-companion). |
 | Reconcile deliveries | The scheduled workflow (`reconcile.yml`) that compares TestFlight with the receipts and the ledger, writes missing receipts, and opens or closes issues. Its `audit` operation also checks that every receipt points at the right commit. Formerly called maintenance, with a `sweep` operation. |
 | Check signing | The dispatch-only workflow (`check-signing.yml`) that verifies the certificate and profiles without building (`verify-signing`), or checks App Store readiness (`app-store-preflight`). |
+| Profile discovery | [Read-only selection](provisioning.md) of an active manual App Store profile for each bundle and distribution certificate. The product team manages those profiles in Apple Developer. |
 | App Store release | The scheduled workflow that submits the newest eligible build for App Review and releases it. |
 | App Store rollout | The dispatch-only workflow that pauses, resumes or completes a phased release. |
 

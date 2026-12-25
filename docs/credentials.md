@@ -5,6 +5,10 @@ the delivery branch may use. This page lists each key: what it is, which job rea
 it comes from and how to store it. See [Credentials](common-workflow.md#credentials) for why
 the environment is the only place.
 
+[Profile discovery](provisioning.md) is the default. The product team creates and renews
+profiles in Apple Developer. The team API key needs read access to Certificates,
+Identifiers & Profiles. Only explicit signing requires profile secrets.
+
 Run each command from the app checkout, so `gh` picks the app repository. A command either
 reads the value from a file on stdin or prompts for it. Never pass a value as an argument:
 it would stay in your shell history and process list. Rerun the same command to rotate a
@@ -16,15 +20,15 @@ breaks in build file and extension profile entries, but not in the signing keys.
 
 | Key | Read by | Required |
 | --- | --- | --- |
-| `ASC_KEY_ID` | Package, Deploy internal, Reconcile deliveries, Check signing, App Store release and rollout | Always |
-| `ASC_ISSUER_ID` | Package, Deploy internal, Reconcile deliveries, Check signing, App Store release and rollout | Always |
-| `ASC_PRIVATE_KEY` | Package, Deploy internal, Reconcile deliveries, Check signing, App Store release and rollout | Always |
+| `ASC_KEY_ID` | Package, Deploy internal, Reconcile deliveries, Check signing with discovery, App Store release and rollout | Always for delivery |
+| `ASC_ISSUER_ID` | Package, Deploy internal, Reconcile deliveries, Check signing with discovery, App Store release and rollout | Always for delivery |
+| `ASC_PRIVATE_KEY` | Package, Deploy internal, Reconcile deliveries, Check signing with discovery, App Store release and rollout | Always for delivery |
 | `IOS_DISTRIBUTION_P12_BASE64` | Package, Check signing | Always |
 | `IOS_DISTRIBUTION_P12_PASSWORD` | Package, Check signing | Always |
-| `IOS_PROFILE_BASE64` | Package, Check signing | Always |
+| `IOS_PROFILE_BASE64` | Package, Check signing | Explicit signing only |
 | `IOS_RECEIPT_TOKEN` | Deploy internal, Reconcile deliveries, App Store release | Always |
 | `IOS_BUILD_FILES` | Package | When `.github/delivery.json` declares `build_files` |
-| `IOS_EMBEDDED_PROFILES` | Package, Check signing | When `.github/delivery.json` declares `embedded_targets` |
+| `IOS_EMBEDDED_PROFILES` | Package, Check signing | Explicit signing with embedded targets |
 
 Package and Deploy internal check their keys before they read the ledger or reserve a
 `<commit count>.<attempt>` build number ([Build numbers](common-workflow.md#build-numbers)). A missing key, or a build file or extension profile entry that is not
@@ -94,6 +98,8 @@ gh secret set IOS_DISTRIBUTION_P12_PASSWORD --env ios-delivery
 
 ### `IOS_PROFILE_BASE64`
 
+For [explicit signing](provisioning.md#keep-explicit-profiles) only.
+
 The host app's App Store provisioning profile. In the
 [Apple Developer portal](https://developer.apple.com/account/resources/profiles/list), open
 **Certificates, IDs & Profiles** > **Profiles**, add a profile of type
@@ -130,9 +136,9 @@ gh secret set IOS_RECEIPT_TOKEN --env ios-delivery
 
 ## App files and extensions
 
-These two keys are not stored themselves. The caller composes each from per-item secrets
-in `common-workflow.yml`, and the names of those secrets are the app's choice. Name them after
-what they hold, ending in `_BASE64`.
+Use matching environment secret names to pass complete JSON objects through the Common
+Workflow. A composite action in a job that declares the environment can also compose its
+input from individual secrets. See [GitHub’s reusable workflow rules](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows).
 
 ### `IOS_BUILD_FILES`
 
@@ -159,24 +165,34 @@ Package reports an empty entry by its input, such as
 
 ### `IOS_EMBEDDED_PROFILES`
 
-A JSON object that maps each bundle ID declared in `embedded_targets` to its own
+For explicit signing only. Discovery avoids storing these bytes in GitHub and works when
+the combined JSON exceeds [GitHub’s secret limit](https://docs.github.com/en/actions/reference/security/secrets).
+
+For the Common Workflow, prepare a local JSON file outside your checkout that maps each
+bundle ID declared in `embedded_targets` to its own
 base64 App Store profile, including the [Watch companion and its extensions](build-files-and-extensions.md#sign-a-watch-companion).
 Create one profile per target in the Apple Developer
 portal exactly as for `IOS_PROFILE_BASE64`, choosing the target's bundle ID, such as a
 widget's `com.example.app.Widget` or a notification service's
-`com.example.app.Notification`, and the same Apple Distribution certificate. Store each
-as its own secret:
+`com.example.app.Notification`, and the same Apple Distribution certificate.
+
+```sh
+gh secret set IOS_EMBEDDED_PROFILES --env ios-delivery < profiles.json
+```
+
+For a composite action called directly by a job with environment access, you can also
+store individual profiles and assemble the JSON within that job.
 
 ```sh
 base64 < Widget.mobileprovision | tr -d '\n' | gh secret set IOS_WIDGET_PROFILE_BASE64 --env ios-delivery
 base64 < Notification.mobileprovision | tr -d '\n' | gh secret set IOS_NOTIFICATION_PROFILE_BASE64 --env ios-delivery
 ```
 
-Then compose the object in the caller. Pass the same object as `embedded-profiles` to the
+For explicit signing in a job with environment access, pass the object as `embedded-profiles` to the
 `reconcile` action in `check-signing.yml`, so **Check signing** checks it too:
 
 ```yaml
-IOS_EMBEDDED_PROFILES: >-
+embedded-profiles: >-
   {"com.example.app.Widget":"${{ secrets.IOS_WIDGET_PROFILE_BASE64 }}",
   "com.example.app.Notification":"${{ secrets.IOS_NOTIFICATION_PROFILE_BASE64 }}"}
 ```
