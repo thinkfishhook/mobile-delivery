@@ -202,11 +202,12 @@ internal fun archiveDiagnostics(
 }
 
 // Xcode refuses a profile that lacks a capability or entitlement the target now uses. Only the
-// owner can regenerate the profile, and a rerun signs with the same secret.
+// owner can regenerate the profile.
 internal fun profileProblem(
     diagnostics: List<String>,
     app: ProvisionedTarget,
     targets: List<ProvisionedTarget>,
+    discovered: Boolean = false,
 ): OwnerAction? {
     val pattern =
         Regex(
@@ -214,6 +215,11 @@ internal fun profileProblem(
         )
     val match = diagnostics.firstNotNullOfOrNull { pattern.find(it) } ?: return null
     val (profile, missing, target) = match.destructured
+    if (discovered)
+        return OwnerAction(
+            "Provisioning profile \"$profile\" for target `$target` doesn't include the $missing.",
+            "Enable the capability for `$target` in Apple Developer and regenerate its App Store profile. Run Check signing, then retry Package.",
+        )
     val secret =
         targets
             .find { it.target == target && it != app }

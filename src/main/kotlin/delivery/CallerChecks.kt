@@ -165,7 +165,7 @@ internal val pipelineCallerPermissions =
     )
 
 private val requiredPipelineSecrets =
-    pipelineSecrets.keys - setOf("IOS_BUILD_FILES", "IOS_EMBEDDED_PROFILES")
+    pipelineSecrets.keys - setOf("IOS_BUILD_FILES", "IOS_EMBEDDED_PROFILES", "IOS_PROFILE_BASE64")
 
 // A Common Workflow caller: named secrets only, the switch from the repository variable, no
 // credential choice (the ios-delivery environment holds them) and pushes only from integration
@@ -237,6 +237,12 @@ internal fun validatePipelineCaller(
     }
     require(secrets == null || requiredPipelineSecrets.all { named[it] == "\${{ secrets.$it }}" }) {
         "$caller: bind each delivery secret by its own name, such as ASC_KEY_ID: \${{ secrets.ASC_KEY_ID }}"
+    }
+    require(
+        "IOS_PROFILE_BASE64" !in named ||
+            named["IOS_PROFILE_BASE64"] == "\${{ secrets.IOS_PROFILE_BASE64 }}"
+    ) {
+        "$caller: bind IOS_PROFILE_BASE64 by its own name or omit it for discovery"
     }
     require(
         named.values.none {

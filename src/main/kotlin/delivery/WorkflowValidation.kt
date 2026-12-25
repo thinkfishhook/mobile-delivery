@@ -3,8 +3,17 @@ package delivery
 import kotlinx.serialization.json.*
 
 internal val appleSecrets = setOf("ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_PRIVATE_KEY")
-internal val signingSecrets =
-    setOf("IOS_DISTRIBUTION_P12_BASE64", "IOS_DISTRIBUTION_P12_PASSWORD", "IOS_PROFILE_BASE64")
+internal val identitySecrets = setOf("IOS_DISTRIBUTION_P12_BASE64", "IOS_DISTRIBUTION_P12_PASSWORD")
+internal val signingSecrets = identitySecrets + "IOS_PROFILE_BASE64"
+
+internal fun credentialPresence(env: Map<String, String>): JsonObject = runCatching {
+    json.parseToJsonElement(env["DELIVERY_SECRET_PRESENCE"] ?: "{}").jsonObject
+}
+    .getOrDefault(JsonObject(emptyMap()))
+
+internal fun JsonObject.hasProfiles() =
+    listOf("IOS_PROFILE_BASE64", EMBEDDED_PROFILES).any { this[it] == JsonPrimitive(true) }
+
 private val toolModes =
     setOf(
         "startRun",
@@ -22,6 +31,7 @@ internal fun workflowProblems(
     mode: String,
     env: Map<String, String>,
     buildEnvironment: List<String> = emptyList(),
+    profileSource: ProfileSource? = null,
 ): List<String> {
     val problems = mutableListOf<String>()
     val inputs =
@@ -78,23 +88,29 @@ internal fun workflowProblems(
         problems += "caller with: branch is missing"
     if (mode == "validate") {
         problems += inputProblems(operation, inputs, env)
-        val presence = runCatching {
-            json.parseToJsonElement(env["DELIVERY_SECRET_PRESENCE"] ?: "{}").jsonObject
-        }
-            .getOrDefault(JsonObject(emptyMap()))
+        val presence = credentialPresence(env)
         val enabled = switches.none { env[it] == "false" }
+        val explicit = profileSource == ProfileSource.EXPLICIT || presence.hasProfiles()
+        if (
+            enabled &&
+                operation in setOf("verifySigning", "startRun") &&
+                profileSource == ProfileSource.DISCOVER &&
+                explicit
+        )
+            problems += "Remove explicit profile inputs for profile_source=discover"
+        val signing = if (explicit) signingSecrets else identitySecrets + appleSecrets
         val required =
             (if (operation == "startRun") buildEnvironment.toSet() else emptySet()) +
                 if (!enabled) emptySet()
                 else
                     when (operation) {
-                        "startRun" -> appleSecrets + signingSecrets + "IOS_RECEIPT_TOKEN"
+                        "startRun" -> appleSecrets + signing + "IOS_RECEIPT_TOKEN"
                         "sweep",
                         "audit",
                         "appStoreRelease" -> appleSecrets + "IOS_RECEIPT_TOKEN"
                         "appStorePreflight",
                         "rolloutControl" -> appleSecrets
-                        "verifySigning" -> signingSecrets
+                        "verifySigning" -> signing
                         else -> emptySet()
                     }
         required.forEach { secret ->

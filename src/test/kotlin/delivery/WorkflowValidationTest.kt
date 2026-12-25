@@ -55,18 +55,13 @@ class WorkflowValidationTest {
     @Test
     fun `each operation asks only for the credentials it uses`() {
         val asc = setOf("ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_PRIVATE_KEY")
-        val signing =
-            setOf(
-                "IOS_DISTRIBUTION_P12_BASE64",
-                "IOS_DISTRIBUTION_P12_PASSWORD",
-                "IOS_PROFILE_BASE64",
-            )
+        val signing = setOf("IOS_DISTRIBUTION_P12_BASE64", "IOS_DISTRIBUTION_P12_PASSWORD")
         val cases =
             listOf(
                 Triple("delivery", "deliver", asc + signing + "IOS_RECEIPT_TOKEN"),
                 Triple("reconcile", "reconcile", asc + "IOS_RECEIPT_TOKEN"),
                 Triple("reconcile", "audit", asc + "IOS_RECEIPT_TOKEN"),
-                Triple("reconcile", "verify-signing", signing),
+                Triple("reconcile", "verify-signing", signing + asc),
                 Triple("reconcile", "app-store-preflight", asc),
                 Triple("release", "promote", asc + "IOS_RECEIPT_TOKEN"),
                 Triple("rollout", "pause", asc),
@@ -85,6 +80,22 @@ class WorkflowValidationTest {
                     "IOS_APPSTORE_ENABLED" to "true",
                 )
             val required = secrets
+            if (operation == "verify-signing") {
+                val offline =
+                    JsonObject(
+                            (signing + "IOS_PROFILE_BASE64").associateWith { JsonPrimitive(true) }
+                        )
+                        .toString()
+                assertTrue(
+                    workflowProblems("validate", env + ("DELIVERY_SECRET_PRESENCE" to offline))
+                        .isEmpty()
+                )
+                assertTrue(
+                    workflowProblems("validate", env, profileSource = ProfileSource.EXPLICIT).any {
+                        "IOS_PROFILE_BASE64 is missing" in it
+                    }
+                )
+            }
             val problems = workflowProblems("validate", env)
             assertEquals(required.size, problems.size, "$mode/$operation: $problems")
             required.forEach { key -> assertTrue(problems.any { "$key is missing" in it }) }

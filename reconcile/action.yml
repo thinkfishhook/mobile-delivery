@@ -18,11 +18,11 @@ inputs:
     description: IOS_APPSTORE_ENABLED variable, exactly true or false; diagnostics do not enable releases.
     default: 'false'
   asc-key-id:
-    description: App Store Connect API key ID, required except for signing diagnostics.
+    description: App Store Connect API key ID, required except for explicit signing diagnostics.
   asc-issuer-id:
-    description: App Store Connect API issuer ID, required except for signing diagnostics.
+    description: App Store Connect API issuer ID, required except for explicit signing diagnostics.
   asc-private-key:
-    description: App Store Connect API PEM private key, required except for signing diagnostics.
+    description: App Store Connect API PEM private key, required except for explicit signing diagnostics.
   receipt-token:
     description: Repository token with Contents and Workflows read/write; required for an enabled reconcile or audit.
   distribution-p12:
@@ -30,10 +30,10 @@ inputs:
   distribution-p12-password:
     description: Distribution certificate P12 password, required for verify-signing only.
   embedded-profiles:
-    description: JSON object mapping declared extension bundle IDs to base64 App Store profiles.
+    description: Explicit base64 profiles keyed by embedded bundle ID, including Watch apps and extensions.
     required: false
   provisioning-profile:
-    description: Base64 App Store provisioning profile, required for verify-signing only.
+    description: Explicit host profile in base64. Omit both profile inputs to discover them from Apple.
   github-token:
     description: GitHub API token with the caller job's minimum permissions.
     default: ${{ github.token }}
@@ -103,14 +103,15 @@ runs:
       shell: bash
       run: mobile-delivery jobPolicy
     - name: Validate configuration and credential presence
+      id: validation
       if: steps.gate.outputs.run == 'true'
       shell: bash
       env:
         DELIVERY_SECRET_PRESENCE: >-
-          {"ASC_KEY_ID":${{ inputs.asc-key-id != '' }},"ASC_ISSUER_ID":${{ inputs.asc-issuer-id != '' }},"ASC_PRIVATE_KEY":${{ inputs.asc-private-key != '' }},"IOS_RECEIPT_TOKEN":${{ inputs.receipt-token != '' }},"IOS_DISTRIBUTION_P12_BASE64":${{ inputs.distribution-p12 != '' }},"IOS_DISTRIBUTION_P12_PASSWORD":${{ inputs.distribution-p12-password != '' }},"IOS_PROFILE_BASE64":${{ inputs.provisioning-profile != '' }}}
+          {"ASC_KEY_ID":${{ inputs.asc-key-id != '' }},"ASC_ISSUER_ID":${{ inputs.asc-issuer-id != '' }},"ASC_PRIVATE_KEY":${{ inputs.asc-private-key != '' }},"IOS_RECEIPT_TOKEN":${{ inputs.receipt-token != '' }},"IOS_DISTRIBUTION_P12_BASE64":${{ inputs.distribution-p12 != '' }},"IOS_DISTRIBUTION_P12_PASSWORD":${{ inputs.distribution-p12-password != '' }},"IOS_PROFILE_BASE64":${{ inputs.provisioning-profile != '' }},"IOS_EMBEDDED_PROFILES_BASE64":${{ inputs.embedded-profiles != '' }}}
       run: mobile-delivery validate
     - name: Install pinned asc
-      if: steps.gate.outputs.run == 'true' && env.DELIVERY_OPERATION != 'verify-signing'
+      if: steps.gate.outputs.run == 'true' && (env.DELIVERY_OPERATION != 'verify-signing' || steps.validation.outputs.discover == 'true')
       shell: bash
       run: mobile-delivery installAsc
     - name: Reconcile TestFlight with receipts
@@ -153,6 +154,9 @@ runs:
       if: steps.gate.outputs.run == 'true' && env.DELIVERY_OPERATION == 'verify-signing'
       shell: bash
       env:
+        ASC_KEY_ID: ${{ steps.validation.outputs.discover == 'true' && inputs.asc-key-id || '' }}
+        ASC_ISSUER_ID: ${{ steps.validation.outputs.discover == 'true' && inputs.asc-issuer-id || '' }}
+        ASC_PRIVATE_KEY: ${{ steps.validation.outputs.discover == 'true' && inputs.asc-private-key || '' }}
         IOS_DISTRIBUTION_P12_BASE64: ${{ inputs.distribution-p12 }}
         IOS_DISTRIBUTION_P12_PASSWORD: ${{ inputs.distribution-p12-password }}
         IOS_EMBEDDED_PROFILES_BASE64: ${{ inputs.embedded-profiles }}

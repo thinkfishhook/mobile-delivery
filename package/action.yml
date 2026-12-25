@@ -26,13 +26,13 @@ inputs:
     description: Signing certificate password.
     required: true
   provisioning-profile:
-    description: App Store provisioning profile.
-    required: true
+    description: Explicit host profile in base64. Omit both profile inputs to discover them from Apple.
+    required: false
   build-files:
     description: JSON object mapping declared build file input names to their encoded values. Used only during archive preparation.
     required: false
   embedded-profiles:
-    description: JSON object mapping declared extension bundle IDs to base64 App Store profiles.
+    description: Explicit base64 profiles keyed by embedded bundle ID, including Watch apps and extensions.
     required: false
   commit-configuration:
     description: Configuration digest the Commit stage job reported.
