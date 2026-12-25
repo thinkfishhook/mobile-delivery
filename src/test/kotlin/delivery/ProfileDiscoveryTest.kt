@@ -114,6 +114,56 @@ class ProfileDiscoveryTest {
         }
 
     @Test
+    fun `discovery confirms the team key and identity without clearing explicit profile incidents`() =
+        temp { home ->
+            val app =
+                DeliveryConfig.parse(
+                    resource("delivery.json")
+                        .replace(
+                            "\"ios\": {",
+                            """ "ios": {"embedded_targets":[{"target":"Widget","bundle_id":"com.example.app.widget"}],""",
+                        )
+                )
+            val commands =
+                commandsFor(app) { i ->
+                    listOf(
+                        profile(
+                            neutralProfileXml
+                                .replace(config.bundleId, app.provisioningTargets[i].bundleId)
+                                .replace("fixture-profile", "uuid-$i")
+                        )
+                    )
+                }
+            val resolve = commands.respond!!
+            commands.respond = { call ->
+                when {
+                    call.args.first() != "security" || call.args[1] == "cms" -> resolve(call)
+                    call.args[1] == "find-identity" ->
+                        CommandResult(
+                            0,
+                            "1) ${digest(syntheticCertificate, "SHA-1").uppercase()} \"Apple Distribution: fixture\"",
+                            "",
+                        )
+                    else -> CommandResult(0, "", "")
+                }
+            }
+            val (output, failure) =
+                captured {
+                    Signing(app, commands, credentials + ("HOME" to home.toString()))
+                        .withIdentity {}
+                }
+            assertNull(failure)
+            val prefix = "::notice title=mobile-delivery-credential-used::"
+            val reported =
+                output
+                    .lineSequence()
+                    .filter { it.startsWith(prefix) }
+                    .map { it.removePrefix(prefix) }
+                    .toSet()
+            assertEquals(identitySecrets + "ASC_PRIVATE_KEY", reported)
+        }
+
+    @Test
     fun `ambiguous missing malformed and mismatched profiles fail closed before keychain changes`() =
         temp { home ->
             val good = profile(neutralProfileXml)
