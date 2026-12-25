@@ -170,11 +170,11 @@ class Signing(
                 println(report)
             }
             resolveCredentialIncidents(
-                setOf(
-                    "IOS_DISTRIBUTION_P12_BASE64",
-                    "IOS_DISTRIBUTION_P12_PASSWORD",
-                    "IOS_PROFILE_BASE64",
-                ) + (if (inputs.embedded.isEmpty()) emptySet() else setOf(EMBEDDED_PROFILES)),
+                when {
+                    inputs.discovered -> identitySecrets + "ASC_PRIVATE_KEY"
+                    inputs.embedded.isEmpty() -> signingSecrets
+                    else -> signingSecrets + EMBEDDED_PROFILES
+                },
                 config,
                 commands,
                 env,
