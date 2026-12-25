@@ -482,21 +482,35 @@ class Signing(
         }
     }
 
+    // Only inspect the supported Xcode embedding locations. A matching ID in the wrong
+    // container must not satisfy a declaration.
+    private fun embeddedProducts(app: Path): Map<Path, EmbeddedKind> = buildMap {
+        fun bundles(directory: Path, glob: String) =
+            if (directory.isDirectory()) directory.listDirectoryEntries(glob) else emptyList()
+        for (plugin in bundles(app.resolve("PlugIns"), "*.appex")) {
+            put(plugin, EmbeddedKind.EXTENSION)
+        }
+        for (watch in bundles(app.resolve("Watch"), "*.app")) {
+            put(watch, EmbeddedKind.WATCH_APP)
+            for (plugin in bundles(watch.resolve("PlugIns"), "*.appex")) {
+                put(plugin, EmbeddedKind.WATCH_EXTENSION)
+            }
+        }
+    }
+
     private fun verifyProvisionedProducts(app: Path, build: Build, identity: SigningIdentity?) {
-        val plugins = app.resolve("PlugIns")
-        val extensions =
-            if (plugins.isDirectory()) plugins.listDirectoryEntries("*.appex") else emptyList()
+        val embedded = embeddedProducts(app)
         val declared = config.ios.embeddedTargets
-        if (extensions.isEmpty() && declared.isEmpty())
+        if (embedded.isEmpty() && declared.isEmpty())
             return verifyEntitlements(app, config.bundleId)
-        require(extensions.size == declared.size) {
-            "Expected ${declared.size} embedded extensions in ${app.name}, found ${extensions.size}"
+        require(embedded.size == declared.size) {
+            "Expected ${declared.size} embedded products in ${app.name}, found ${embedded.size}"
         }
         val pending = config.provisioningTargets.associateBy { it.bundleId }.toMutableMap()
         val temp = createTempDirectory("signer-verification-")
         try {
             var expectedSigner = identity?.certificate
-            for ((index, bundle) in (listOf(app) + extensions).withIndex()) {
+            for ((index, bundle) in (listOf(app) + embedded.keys).withIndex()) {
                 val info =
                     parsePlist(
                         run(
@@ -513,6 +527,17 @@ class Signing(
                     requireNotNull(pending.remove(id)) {
                         "Unexpected or duplicate provisioned bundle $id"
                     }
+                require(bundle == app || embedded[bundle] == target.kind) {
+                    "Unexpected bundle location for ${target.target} ($id)"
+                }
+                if (target.kind == EmbeddedKind.WATCH_APP) {
+                    require(
+                        info.values["WKCompanionAppBundleIdentifier"] ==
+                            PlistString(config.bundleId)
+                    ) {
+                        "WKCompanionAppBundleIdentifier must identify ${config.bundleId} for $id"
+                    }
+                }
                 require(
                     (index == 0) == (id == config.bundleId) &&
                         info.string("CFBundleShortVersionString") == build.version.value &&

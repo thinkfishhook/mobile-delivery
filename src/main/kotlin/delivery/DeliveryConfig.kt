@@ -36,7 +36,19 @@ data class Toolchain(
 }
 
 @Serializable
-data class ProvisionedTarget(val target: String, @SerialName("bundle_id") val bundleId: String)
+enum class EmbeddedKind {
+    @SerialName("extension") EXTENSION,
+    @SerialName("watch_app") WATCH_APP,
+    @SerialName("watch_extension") WATCH_EXTENSION,
+}
+
+@Serializable
+data class ProvisionedTarget(
+    val target: String,
+    @SerialName("bundle_id") val bundleId: String,
+    // Preserve existing stage and receipt digests for phone extensions.
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val kind: EmbeddedKind = EmbeddedKind.EXTENSION,
+)
 
 @Serializable
 data class XcodeApp(
@@ -181,6 +193,9 @@ data class DeliveryConfig(
         require(provisioningTargets.distinctBy { it.bundleId }.size == provisioningTargets.size) {
             "Duplicate provisioning bundle ID"
         }
+        val companions = ios.embeddedTargets.filter { it.kind == EmbeddedKind.WATCH_APP }
+        require(companions.size <= 1) { "Declare at most one watch_app in ios.embedded_targets" }
+        val companion = companions.singleOrNull()
         ios.embeddedTargets.forEach {
             require(
                 it.target.isNotBlank() &&
@@ -188,6 +203,17 @@ data class DeliveryConfig(
                     Regex("[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+").matches(it.bundleId)
             ) {
                 "Invalid embedded target name or bundle ID"
+            }
+            when (it.kind) {
+                EmbeddedKind.WATCH_APP ->
+                    require(it.bundleId.startsWith("$bundleId.")) {
+                        "The watch_app bundle ID must start with $bundleId."
+                    }
+                EmbeddedKind.WATCH_EXTENSION ->
+                    require(companion != null && it.bundleId.startsWith(companion.bundleId + ".")) {
+                        "A watch_extension needs a watch_app and a bundle ID prefixed by its bundle ID"
+                    }
+                EmbeddedKind.EXTENSION -> Unit
             }
         }
         requireBuildEnvironmentNames(buildEnvironment)

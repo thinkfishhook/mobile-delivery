@@ -68,7 +68,8 @@ fun appSigningProject(
 }
 
 private fun productType(config: DeliveryConfig, product: ProvisionedTarget) =
-    if (product.bundleId == config.bundleId) "application" else "app-extension"
+    if (product.bundleId == config.bundleId || product.kind == EmbeddedKind.WATCH_APP) "application"
+    else "app-extension"
 
 private fun hierarchicalSigningProject(
     text: String,
